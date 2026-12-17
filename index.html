@@ -1,0 +1,796 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="theme-color" content="#0F3D2E" />
+  <title>Derra® Claims Book — AI Claims &amp; Bookkeeping</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@300;400;500;600;700&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="style.css" />
+  <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/jspdf@2.5.1/dist/jspdf.umd.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/jspdf-autotable@3.8.2/dist/jspdf.plugin.autotable.min.js"></script>
+</head>
+<body>
+  <!-- LOGIN SCREEN -->
+  <div id="loginScreen" class="login-screen">
+    <div class="login-card">
+      <div class="login-brand">
+        <div class="brand-badge">D®</div>
+        <div>
+          <h1>Derra® Claims Book</h1>
+          <p>AI-Assisted Medical Claims &amp; Receivables Bookkeeping</p>
+        </div>
+      </div>
+      <form id="loginForm" class="form-grid">
+        <div class="form-group span-2">
+          <label for="loginEmail">Email Address</label>
+          <input type="email" id="loginEmail" value="admin@derra.com" required />
+        </div>
+        <div class="form-group span-2">
+          <label for="loginPassword">Password</label>
+          <input type="password" id="loginPassword" value="admin123" required />
+        </div>
+        <div id="loginError" class="alert alert-danger span-2 hidden"></div>
+        <div class="span-2">
+          <button type="submit" class="btn btn-primary full-width">Sign In to Claims Book</button>
+        </div>
+      </form>
+      <p class="helper-text center-text">Default Admin: <strong>admin@derra.com</strong> / <strong>admin123</strong> (Offline localStorage + Supabase Auth &amp; Sync)</p>
+    </div>
+  </div>
+
+  <!-- MAIN APP SHELL -->
+  <div id="appShell" class="app-shell hidden">
+    <aside id="sidebar" class="sidebar">
+      <div class="sidebar-header">
+        <div class="brand-row">
+          <div class="brand-badge sm">D®</div>
+          <div>
+            <div id="sidebarCompanyName" class="sidebar-title">Derra® Claims Book</div>
+            <div class="sidebar-sub">Claims &amp; Collections</div>
+          </div>
+        </div>
+        <button id="sidebarCloseBtn" class="icon-btn mobile-only" aria-label="Close menu">&times;</button>
+      </div>
+
+      <nav class="sidebar-nav">
+        <a href="#" class="nav-link active" data-page="dashboard">Dashboard</a>
+        <a href="#" class="nav-link" data-page="claims">Claims Register</a>
+        <a href="#" class="nav-link" data-page="collections">Collections / Receipts</a>
+        <a href="#" class="nav-link" data-page="vet">AI Vet Claim</a>
+        <a href="#" class="nav-link" data-page="adjudication">AI Adjudication</a>
+        <a href="#" class="nav-link" data-page="reports">Reports</a>
+        <a href="#" class="nav-link indent" data-page="demand">Demand Notices</a>
+        <a href="#" class="nav-link indent" data-page="adjustments">Adjustments &amp; Credit Notes</a>
+        <a href="#" class="nav-link indent" data-page="reminders">Reminders &amp; Follow-ups</a>
+        <a href="#" class="nav-link indent" data-page="performance">Branch &amp; Staff Performance</a>
+        <a href="#" class="nav-link" data-page="vault">Document Vault</a>
+        <a href="#" class="nav-link" data-page="users">Users &amp; Audit Trail</a>
+        <a href="#" class="nav-link" data-page="settings">Settings</a>
+      </nav>
+
+      <div class="sidebar-footer">
+        <div class="user-chip">
+          <div id="sidebarUserAvatar" class="avatar">A</div>
+          <div>
+            <div id="sidebarUserName" class="user-name">System Admin</div>
+            <div id="sidebarUserRole" class="user-role">Admin</div>
+          </div>
+        </div>
+        <button id="logoutBtn" class="btn btn-outline btn-sm full-width">Logout</button>
+      </div>
+    </aside>
+
+    <div class="main-area">
+      <header class="topbar">
+        <div class="topbar-left">
+          <button id="menuToggleBtn" class="icon-btn mobile-only" aria-label="Open menu">&#9776;</button>
+          <h2 id="pageTitle" class="page-title">Dashboard</h2>
+        </div>
+
+        <div class="topbar-right">
+          <div class="global-search-wrap">
+            <input type="search" id="globalSearchInput" placeholder="Search customer, claim no..." autocomplete="off" />
+            <div id="globalSearchResults" class="search-dropdown hidden"></div>
+          </div>
+
+          <button id="sbQuickPullBtn" class="btn btn-outline btn-sm desktop-only" onclick="App.pullLiveTables()" title="Pull latest from Supabase">Sync ↓</button>
+
+          <div class="notif-wrap">
+            <button id="notifBtn" class="icon-btn" title="Notifications">
+              &#128276; <span id="notifBadge" class="badge-count hidden">0</span>
+            </button>
+            <div id="notifDropdown" class="notif-dropdown hidden"></div>
+          </div>
+
+          <span id="topbarUserRoleBadge" class="pill pill-green desktop-only">Admin</span>
+        </div>
+      </header>
+
+      <main class="content-area">
+        <!-- 1. DASHBOARD -->
+        <section id="page-dashboard" class="page active">
+          <div class="quick-actions">
+            <button class="btn btn-primary" onclick="App.openClaimModal()">+ New Claim</button>
+            <button class="btn btn-secondary" onclick="App.navigate('collections')">Receive Payment</button>
+            <button class="btn btn-outline" onclick="App.openImportModal('claims')">Upload Claims</button>
+            <button class="btn btn-outline" onclick="App.navigate('vet')">Vet Claim</button>
+          </div>
+
+          <div class="filter-bar card">
+            <select id="dashYear">
+              <option value="2025">2025</option>
+              <option value="2026" selected>2026</option>
+              <option value="2027">2027</option>
+            </select>
+            <select id="dashMonth">
+              <option value="ALL">All Months</option>
+              <option value="JAN">JAN</option><option value="FEB">FEB</option><option value="MAR">MAR</option>
+              <option value="APR">APR</option><option value="MAY">MAY</option><option value="JUN">JUN</option>
+              <option value="JUL">JUL</option><option value="AUG">AUG</option><option value="SEP">SEP</option>
+              <option value="OCT">OCT</option><option value="NOV">NOV</option><option value="DEC">DEC</option>
+            </select>
+            <select id="dashBranch"><option value="ALL">All Branches</option></select>
+            <select id="dashCategory">
+              <option value="ALL">All Categories</option>
+              <option value="NHIS">NHIS</option>
+              <option value="Private Insurance">Private Insurance</option>
+              <option value="Corporate">Corporate</option>
+            </select>
+            <input type="search" id="dashSearch" placeholder="Filter by customer..." />
+          </div>
+
+          <div class="kpi-grid">
+            <div class="kpi-card"><span>Total Claims</span><strong id="kpiTotalClaims">GHS 0.00</strong></div>
+            <div class="kpi-card accent"><span>Total Collections</span><strong id="kpiTotalCollections">GHS 0.00</strong></div>
+            <div class="kpi-card warn"><span>Balance Due</span><strong id="kpiBalanceDue">GHS 0.00</strong></div>
+            <div class="kpi-card"><span>Collection Rate %</span><strong id="kpiCollectionRate">0.0%</strong></div>
+            <div class="kpi-card"><span>Total Customers</span><strong id="kpiTotalCustomers">0</strong></div>
+            <div class="kpi-card"><span>Adjudicated</span><strong id="kpiAdjudicated">GHS 0.00</strong></div>
+            <div class="kpi-card danger"><span>Overdue Amount</span><strong id="kpiOverdue">GHS 0.00</strong></div>
+            <div class="kpi-card"><span>Credit Notes</span><strong id="kpiCreditNotes">GHS 0.00</strong></div>
+            <div class="kpi-card"><span>Write-offs</span><strong id="kpiWriteOffs">GHS 0.00</strong></div>
+            <div class="kpi-card warn"><span>Errors Found</span><strong id="kpiErrors">0</strong></div>
+          </div>
+
+          <div class="grid-3">
+            <div class="card">
+              <h3>Top 5 Balances</h3>
+              <div id="dashTopBalances" class="mini-list"></div>
+            </div>
+            <div class="card">
+              <h3>Top Branch &amp; Staff</h3>
+              <div id="dashTopPerformers" class="mini-list"></div>
+            </div>
+            <div class="card">
+              <h3>Stuck Claims &amp; Follow-ups</h3>
+              <div id="dashStuckFollowups" class="mini-list"></div>
+            </div>
+          </div>
+
+          <div class="charts-grid">
+            <div class="card"><h3>Claims vs Collections by Month</h3><div class="chart-box"><canvas id="chartMonthly"></canvas></div></div>
+            <div class="card"><h3>Claims by Branch</h3><div class="chart-box"><canvas id="chartBranch"></canvas></div></div>
+            <div class="card"><h3>Collections by Category</h3><div class="chart-box"><canvas id="chartCategory"></canvas></div></div>
+            <div class="card"><h3>Claims by Status</h3><div class="chart-box"><canvas id="chartStatus"></canvas></div></div>
+          </div>
+
+          <div class="grid-2">
+            <div class="card">
+              <h3>Recent Claims</h3>
+              <div class="table-wrap">
+                <table class="table" id="dashRecentClaimsTable">
+                  <thead><tr><th>Claim No</th><th>Customer</th><th>Branch</th><th>Month</th><th>Amount</th><th>Status</th></tr></thead>
+                  <tbody></tbody>
+                </table>
+              </div>
+            </div>
+            <div class="card">
+              <h3>Overdue Accounts</h3>
+              <div class="table-wrap">
+                <table class="table" id="dashOverdueTable">
+                  <thead><tr><th>Customer</th><th>Category</th><th>Balance</th><th>Days</th><th>Action</th></tr></thead>
+                  <tbody></tbody>
+                </table>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <!-- 2. CLAIMS REGISTER -->
+        <section id="page-claims" class="page">
+          <div class="action-bar">
+            <div class="btn-row">
+              <button class="btn btn-primary" onclick="App.openClaimModal()">+ Register Claim</button>
+              <button class="btn btn-outline" onclick="App.openImportModal('claims')">Import Excel / CSV</button>
+              <button class="btn btn-outline" onclick="App.openPasteModal()">Paste from Excel</button>
+            </div>
+            <div class="btn-row">
+              <button class="btn btn-outline" onclick="App.exportClaimsExcel()">Export Excel</button>
+              <button class="btn btn-outline" onclick="window.print()">Print</button>
+            </div>
+          </div>
+
+          <div class="filter-bar card">
+            <select id="claimsYear"><option value="2025">2025</option><option value="2026" selected>2026</option><option value="2027">2027</option></select>
+            <select id="claimsMonth">
+              <option value="ALL">All Months</option>
+              <option value="JAN">JAN</option><option value="FEB">FEB</option><option value="MAR">MAR</option>
+              <option value="APR">APR</option><option value="MAY">MAY</option><option value="JUN">JUN</option>
+              <option value="JUL">JUL</option><option value="AUG">AUG</option><option value="SEP">SEP</option>
+              <option value="OCT">OCT</option><option value="NOV">NOV</option><option value="DEC">DEC</option>
+            </select>
+            <select id="claimsBranch"><option value="ALL">All Branches</option></select>
+            <select id="claimsCategory">
+              <option value="ALL">All Categories</option>
+              <option value="NHIS">NHIS</option>
+              <option value="Private Insurance">Private Insurance</option>
+              <option value="Corporate">Corporate</option>
+            </select>
+            <select id="claimsStatus">
+              <option value="ALL">All Statuses</option>
+              <option value="Submitted">Submitted</option>
+              <option value="Vetted">Vetted</option>
+              <option value="Adjudicated">Adjudicated</option>
+              <option value="Queried">Queried</option>
+              <option value="Resubmitted">Resubmitted</option>
+              <option value="Partially Paid">Partially Paid</option>
+              <option value="Paid">Paid</option>
+              <option value="Rejected">Rejected</option>
+            </select>
+            <input type="search" id="claimsSearch" placeholder="Search claim no or company..." />
+          </div>
+
+          <div class="card">
+            <h3>Claims Matrix by Branch (SUM &amp; QTY)</h3>
+            <div class="table-wrap matrix-wrap">
+              <table class="table matrix-table" id="claimsMatrixTable"></table>
+            </div>
+          </div>
+
+          <div class="card">
+            <h3>Claims Detail Register</h3>
+            <div class="table-wrap">
+              <table class="table" id="claimsDetailTable">
+                <thead>
+                  <tr><th>Claim No</th><th>Company</th><th>Branch</th><th>Month</th><th>Amount</th><th>Qty</th><th>Status</th><th>Flags</th><th>Actions</th></tr>
+                </thead>
+                <tbody></tbody>
+              </table>
+            </div>
+          </div>
+        </section>
+
+        <!-- 3. COLLECTIONS / RECEIPTS -->
+        <section id="page-collections" class="page">
+          <div class="grid-2">
+            <div class="card">
+              <h3>Receive Payment</h3>
+              <form id="collectionForm" class="form-grid">
+                <div class="form-group span-2">
+                  <label>Customer (Balance Shown)</label>
+                  <select id="colCustomer" required></select>
+                  <small id="colCustomerBalance" class="helper-text"></small>
+                </div>
+                <div class="form-group"><label>Branch</label><select id="colBranch"></select></div>
+                <div class="form-group"><label>Month</label><select id="colMonth"></select></div>
+                <div class="form-group"><label>Year</label><select id="colYear"><option>2025</option><option selected>2026</option><option>2027</option></select></div>
+                <div class="form-group"><label>Amount</label><input type="number" step="0.01" id="colAmount" required /></div>
+                <div class="form-group">
+                  <label>Payment Method</label>
+                  <select id="colMethod">
+                    <option>Cash</option><option>Bank Transfer</option><option>Cheque</option><option>Mobile Money</option><option>Card</option>
+                  </select>
+                </div>
+                <div class="form-group"><label>Receipt No (Auto)</label><input type="text" id="colReceiptNo" readonly /></div>
+                <div class="form-group"><label>Reference</label><input type="text" id="colRef" placeholder="Txn / Cheque / MoMo ID" /></div>
+                <div class="form-group"><label>Date Received</label><input type="date" id="colDate" required /></div>
+                <div class="form-group"><label>Received By</label><input type="text" id="colReceivedBy" /></div>
+                <div class="form-group">
+                  <label>Allocation Mode</label>
+                  <select id="colAllocMode"><option value="FIFO">Auto-Allocate (FIFO)</option><option value="MANUAL">Manual Per Month</option></select>
+                </div>
+                <div class="form-group span-2"><label>Notes</label><input type="text" id="colNotes" /></div>
+                <div id="unpaidBreakdownWrap" class="span-2"></div>
+                <div class="span-2">
+                  <button type="submit" class="btn btn-primary">Save Payment &amp; Generate Receipt</button>
+                </div>
+              </form>
+            </div>
+
+            <div class="card">
+              <h3>Quick Tools</h3>
+              <div class="btn-row">
+                <button class="btn btn-outline" onclick="App.openImportModal('collections')">Upload Collections Excel/CSV</button>
+                <button class="btn btn-outline" onclick="App.exportCollectionsExcel()">Export Excel</button>
+                <button class="btn btn-outline" onclick="window.print()">Print</button>
+              </div>
+              <p class="helper-text" style="margin-top:10px;">FIFO allocates payments to the oldest unpaid months first and updates demand notice status automatically when settled. When Supabase is connected, payments also sync directly to your cloud table.</p>
+            </div>
+          </div>
+
+          <div class="card">
+            <h3>Collections &amp; Receipts Log</h3>
+            <div class="filter-bar">
+              <input type="search" id="colSearch" placeholder="Search receipt or customer..." />
+              <select id="colFilterBranch"><option value="ALL">All Branches</option></select>
+              <select id="colFilterMonth"><option value="ALL">All Months</option></select>
+            </div>
+            <div class="table-wrap">
+              <table class="table" id="collectionsTable">
+                <thead>
+                  <tr><th>Date</th><th>Receipt No</th><th>Customer</th><th>Branch</th><th>Amount</th><th>Method</th><th>Allocation</th><th>Balance After</th><th>Actions</th></tr>
+                </thead>
+                <tbody></tbody>
+              </table>
+            </div>
+          </div>
+        </section>
+
+        <!-- 4. AI VET CLAIM -->
+        <section id="page-vet" class="page">
+          <div class="grid-2">
+            <div class="card">
+              <h3>Manual Claim Vetting</h3>
+              <form id="vetManualForm" class="form-grid">
+                <div class="form-group"><label>Claim Number</label><input type="text" id="vetClaimNo" required placeholder="CLM-2026-010" /></div>
+                <div class="form-group"><label>Customer</label><select id="vetCustomer"></select></div>
+                <div class="form-group"><label>Branch</label><select id="vetBranch"></select></div>
+                <div class="form-group"><label>Amount</label><input type="number" step="0.01" id="vetAmount" required /></div>
+                <div class="form-group span-2"><label>Diagnosis on Claims</label><input type="text" id="vetDiagnosis" required placeholder="e.g. Malaria, Hypertension" /></div>
+                <div class="form-group span-2"><label>Items (comma separated drugs/services)</label><textarea id="vetItems" rows="2" required placeholder="Paracetamol 500mg, Artemether Lumefantrine"></textarea></div>
+                <div class="span-2"><button type="submit" class="btn btn-primary">Vet Claim</button></div>
+              </form>
+            </div>
+
+            <div class="card">
+              <h3>Bulk File Vetting &amp; Instant Tariff Lookup</h3>
+              <div class="form-group">
+                <label>Upload Claim File (Excel / CSV)</label>
+                <input type="file" id="vetBulkFile" accept=".xlsx,.xls,.csv,.txt" />
+                <button class="btn btn-secondary" style="margin-top:8px;" onclick="App.runBulkVet()">Vet Uploaded File</button>
+              </div>
+              <hr class="sep" />
+              <div class="form-group">
+                <label>Tariff Price Search</label>
+                <input type="search" id="vetTariffSearch" placeholder="Type drug or service name..." />
+                <div id="vetTariffResult" class="mini-list" style="margin-top:8px;"></div>
+              </div>
+            </div>
+          </div>
+
+          <div class="kpi-grid five">
+            <div class="kpi-card"><span>Total Items</span><strong id="vetTotalItems">0</strong></div>
+            <div class="kpi-card accent"><span>Matched</span><strong id="vetMatchedCount">0</strong></div>
+            <div class="kpi-card danger"><span>Unmatched</span><strong id="vetUnmatchedCount">0</strong></div>
+            <div class="kpi-card"><span>Matched Amount</span><strong id="vetMatchedAmt">GHS 0.00</strong></div>
+            <div class="kpi-card warn"><span>Unmatched Amount</span><strong id="vetUnmatchedAmt">GHS 0.00</strong></div>
+          </div>
+
+          <div class="card">
+            <div class="action-bar">
+              <h3>Vetting Results</h3>
+              <div class="btn-row">
+                <button class="btn btn-outline" onclick="App.exportVetExcel()">Export Excel</button>
+                <button class="btn btn-outline" onclick="App.exportVetPDF()">Export PDF</button>
+              </div>
+            </div>
+            <div class="table-wrap">
+              <table class="table" id="vetResultsTable">
+                <thead>
+                  <tr><th>Claim Number</th><th>Items</th><th>Diagnosis on claims</th><th>Price Check</th><th>Results</th><th>Reason</th></tr>
+                </thead>
+                <tbody></tbody>
+              </table>
+            </div>
+          </div>
+        </section>
+
+        <!-- 5. AI ADJUDICATION RESPONSE -->
+        <section id="page-adjudication" class="page">
+          <div class="card">
+            <h3>Add Adjudication Rejection &amp; Generate Response</h3>
+            <form id="adjForm" class="form-grid">
+              <div class="form-group"><label>Date</label><input type="date" id="adjDate" required /></div>
+              <div class="form-group"><label>Claim Number</label><input type="text" id="adjClaimNo" required /></div>
+              <div class="form-group"><label>Customer</label><select id="adjCustomer"></select></div>
+              <div class="form-group"><label>Item Rejected</label><input type="text" id="adjItem" required /></div>
+              <div class="form-group">
+                <label>Reasons</label>
+                <select id="adjReason">
+                  <option>Excluded Item</option><option>Incomplete Documentation</option><option>Wrong Diagnosis</option><option>Overpriced</option><option>Duplicate Claim</option>
+                </select>
+              </div>
+              <div class="form-group"><label>Amount Rejected</label><input type="number" step="0.01" id="adjAmtRejected" required /></div>
+              <div class="form-group"><label>Amount Reclaimed</label><input type="number" step="0.01" id="adjAmtReclaimed" /></div>
+              <div class="form-group">
+                <label>Status</label>
+                <select id="adjStatus"><option>Pending</option><option>Responded</option><option>Resolved</option></select>
+              </div>
+              <div class="span-2 btn-row">
+                <button type="submit" class="btn btn-primary">Save &amp; Generate AI Response</button>
+                <button type="button" class="btn btn-secondary" onclick="App.generateAdjLetterPDF()">Generate PDF Letter</button>
+                <button type="button" class="btn btn-outline" onclick="App.exportAdjExcel()">Export Excel</button>
+              </div>
+            </form>
+          </div>
+
+          <div class="card">
+            <h3>Adjudication Register</h3>
+            <div class="filter-bar">
+              <select id="adjFilterReason">
+                <option value="ALL">All Reasons</option>
+                <option>Excluded Item</option><option>Incomplete Documentation</option><option>Wrong Diagnosis</option><option>Overpriced</option><option>Duplicate Claim</option>
+              </select>
+              <select id="adjFilterStatus"><option value="ALL">All Statuses</option><option>Pending</option><option>Responded</option><option>Resolved</option></select>
+              <select id="adjFilterCustomer"><option value="ALL">All Customers</option></select>
+            </div>
+            <div class="table-wrap">
+              <table class="table" id="adjTable">
+                <thead>
+                  <tr><th>Date</th><th>Claim Number</th><th>Customer</th><th>Item Rejected</th><th>Reasons</th><th>Response</th><th>Amount Rejected</th><th>Amount Reclaimed</th><th>Status</th><th>Action</th></tr>
+                </thead>
+                <tbody></tbody>
+              </table>
+            </div>
+          </div>
+        </section>
+
+        <!-- 6. REPORTS -->
+        <section id="page-reports" class="page">
+          <div class="tabs">
+            <button class="tab-btn active" data-tab="tab-soa">Statement of Account (SOA)</button>
+            <button class="tab-btn" data-tab="tab-receivables">Receivables Schedule</button>
+            <button class="tab-btn" data-tab="tab-ageing">Ageing Analysis</button>
+            <button class="tab-btn" data-tab="tab-overview">Financial Overview</button>
+            <button class="tab-btn" data-tab="tab-adjrep">Adjudication Report</button>
+          </div>
+
+          <div id="tab-soa" class="tab-panel active card">
+            <div class="filter-bar">
+              <select id="soaCustomer"></select>
+              <select id="soaFrom"></select>
+              <select id="soaTo"></select>
+              <select id="soaYear"><option>2025</option><option selected>2026</option><option>2027</option></select>
+              <button class="btn btn-primary" onclick="App.renderSOA()">Generate SOA</button>
+              <button class="btn btn-outline" onclick="App.exportSOAExcel()">Export Excel</button>
+              <button class="btn btn-outline" onclick="App.downloadSOAPDF()">PDF</button>
+              <button class="btn btn-outline" onclick="window.print()">Print</button>
+            </div>
+            <div id="soaOutput"></div>
+          </div>
+
+          <div id="tab-receivables" class="tab-panel card">
+            <div class="filter-bar">
+              <select id="recYear"><option>2025</option><option selected>2026</option><option>2027</option></select>
+              <select id="recBranch"><option value="ALL">All Branches</option></select>
+              <select id="recCategory"><option value="ALL">All Categories</option><option>NHIS</option><option>Private Insurance</option><option>Corporate</option></select>
+              <button class="btn btn-outline" onclick="App.exportReceivablesExcel()">Export Excel</button>
+              <button class="btn btn-outline" onclick="window.print()">Print</button>
+            </div>
+            <div class="table-wrap"><table class="table" id="receivablesTable"></table></div>
+          </div>
+
+          <div id="tab-ageing" class="tab-panel card">
+            <div class="action-bar">
+              <h3>Ageing Analysis</h3>
+              <div class="btn-row">
+                <button class="btn btn-outline" onclick="App.exportAgeingExcel()">Export Excel</button>
+                <button class="btn btn-outline" onclick="window.print()">Print</button>
+              </div>
+            </div>
+            <div class="table-wrap"><table class="table" id="ageingTable"></table></div>
+          </div>
+
+          <div id="tab-overview" class="tab-panel card">
+            <h3>Financial Overview</h3>
+            <div class="table-wrap"><table class="table" id="overviewTable"></table></div>
+          </div>
+
+          <div id="tab-adjrep" class="tab-panel card">
+            <h3>Adjudication Summary</h3>
+            <div id="adjReportSummary" class="kpi-grid"></div>
+          </div>
+        </section>
+
+        <!-- 7. DEMAND NOTICES -->
+        <section id="page-demand" class="page">
+          <div class="card">
+            <div class="action-bar">
+              <h3>Overdue Customers Eligible for Demand Notice</h3>
+              <div class="btn-row">
+                <button class="btn btn-primary" onclick="App.bulkGenerateDemand()">Bulk Generate Selected</button>
+                <button class="btn btn-outline" onclick="App.exportDemandExcel()">Export Excel</button>
+              </div>
+            </div>
+            <div class="filter-bar">
+              <select id="dnFilterCat"><option value="ALL">All Categories</option><option>NHIS</option><option>Private Insurance</option><option>Corporate</option></select>
+              <select id="dnFilterBranch"><option value="ALL">All Branches</option></select>
+              <select id="dnFilterDays"><option value="ALL">All Overdue Days</option><option value="1-30">1-30 Days</option><option value="31-60">31-60 Days</option><option value="61-90">61-90 Days</option><option value="90+">90+ Days</option></select>
+              <input type="search" id="dnSearch" placeholder="Search customer..." />
+            </div>
+            <div class="table-wrap">
+              <table class="table" id="demandOverdueTable">
+                <thead>
+                  <tr><th><input type="checkbox" id="dnSelectAll" /></th><th>Customer</th><th>Category</th><th>Credit Period</th><th>Due Date</th><th>Days Overdue</th><th>Total Claims</th><th>Total Collections</th><th>Balance Due</th><th>Action</th></tr>
+                </thead>
+                <tbody></tbody>
+              </table>
+            </div>
+          </div>
+
+          <div class="card">
+            <h3>Demand Notices Log</h3>
+            <div class="table-wrap">
+              <table class="table" id="demandLogTable">
+                <thead><tr><th>Date</th><th>Demand No</th><th>Customer</th><th>Amount</th><th>Deadline</th><th>Status</th><th>Action</th></tr></thead>
+                <tbody></tbody>
+              </table>
+            </div>
+          </div>
+        </section>
+
+        <!-- 8. ADJUSTMENTS & CREDIT NOTES -->
+        <section id="page-adjustments" class="page">
+          <div class="card">
+            <h3>Record Credit Note / Write-off / Adjustment</h3>
+            <form id="adjtForm" class="form-grid">
+              <div class="form-group"><label>Customer</label><select id="adjtCustomer"></select></div>
+              <div class="form-group"><label>Type</label><select id="adjtType"><option>Credit Note</option><option>Write-off</option><option>Adjustment</option><option>Discount</option></select></div>
+              <div class="form-group"><label>Date</label><input type="date" id="adjtDate" required /></div>
+              <div class="form-group"><label>Amount</label><input type="number" step="0.01" id="adjtAmount" required /></div>
+              <div class="form-group"><label>Reason</label><select id="adjtReason"><option>Short-paid by Insurance</option><option>Uncollectible</option><option>Error Correction</option><option>Goodwill Discount</option><option>Duplicate Claim Reversal</option></select></div>
+              <div class="form-group"><label>Reference</label><input type="text" id="adjtRef" /></div>
+              <div class="form-group"><label>Approved By</label><input type="text" id="adjtApprovedBy" /></div>
+              <div class="form-group"><label>Notes</label><input type="text" id="adjtNotes" /></div>
+              <div class="span-2 btn-row">
+                <button type="submit" class="btn btn-primary">Save Adjustment</button>
+                <button type="button" class="btn btn-outline" onclick="App.exportAdjustmentsExcel()">Export Excel</button>
+              </div>
+            </form>
+          </div>
+
+          <div class="card">
+            <h3>Adjustments Register</h3>
+            <div class="table-wrap">
+              <table class="table" id="adjustmentsTable">
+                <thead><tr><th>Date</th><th>Customer</th><th>Type</th><th>Amount</th><th>Reason</th><th>Reference</th><th>Approved By</th><th>Action</th></tr></thead>
+                <tbody></tbody>
+              </table>
+            </div>
+          </div>
+        </section>
+
+        <!-- 9. REMINDERS & FOLLOW-UPS -->
+        <section id="page-reminders" class="page">
+          <div class="grid-2">
+            <div class="card">
+              <h3>Auto Reminders</h3>
+              <div class="table-wrap">
+                <table class="table" id="remindersTable">
+                  <thead><tr><th>Customer</th><th>Type</th><th>Amount</th><th>Due Date</th><th>Status</th><th>Action</th></tr></thead>
+                  <tbody></tbody>
+                </table>
+              </div>
+            </div>
+
+            <div class="card">
+              <h3>Log Customer Follow-up</h3>
+              <form id="followupForm" class="form-grid">
+                <div class="form-group"><label>Customer</label><select id="fuCustomer"></select></div>
+                <div class="form-group"><label>Date</label><input type="date" id="fuDate" required /></div>
+                <div class="form-group"><label>Contacted Via</label><select id="fuVia"><option>Call</option><option>WhatsApp</option><option>Email</option><option>Visit</option></select></div>
+                <div class="form-group"><label>Spoke To</label><input type="text" id="fuSpokeTo" /></div>
+                <div class="form-group"><label>Amount Promised</label><input type="number" step="0.01" id="fuPromisedAmt" /></div>
+                <div class="form-group"><label>Next Follow-up</label><input type="date" id="fuNextDate" /></div>
+                <div class="form-group span-2"><label>Notes / What They Promised</label><input type="text" id="fuNotes" required /></div>
+                <div class="span-2"><button type="submit" class="btn btn-primary">Save Follow-up</button></div>
+              </form>
+              <hr class="sep" />
+              <div id="followupList" class="mini-list"></div>
+            </div>
+          </div>
+        </section>
+
+        <!-- 10. BRANCH & STAFF PERFORMANCE -->
+        <section id="page-performance" class="page">
+          <div class="action-bar">
+            <h3>Branch &amp; Staff Performance</h3>
+            <div class="btn-row">
+              <button class="btn btn-outline" onclick="App.exportPerformanceExcel()">Export Excel</button>
+              <button class="btn btn-outline" onclick="window.print()">Print</button>
+            </div>
+          </div>
+          <div class="charts-grid">
+            <div class="card"><h3>Branch Collection Rate %</h3><div class="chart-box"><canvas id="chartPerfBranch"></canvas></div></div>
+            <div class="card"><h3>Staff Activity</h3><div class="chart-box"><canvas id="chartPerfStaff"></canvas></div></div>
+          </div>
+          <div class="card"><h3>Branch Performance</h3><div class="table-wrap"><table class="table" id="perfBranchTable"></table></div></div>
+          <div class="card"><h3>Staff Performance</h3><div class="table-wrap"><table class="table" id="perfStaffTable"></table></div></div>
+        </section>
+
+        <!-- 11. DOCUMENT VAULT -->
+        <section id="page-vault" class="page">
+          <div class="card">
+            <div class="action-bar">
+              <h3>Document Vault</h3>
+              <span id="vaultStorageInfo" class="pill pill-green">0 documents</span>
+            </div>
+            <form id="vaultForm" class="form-grid">
+              <div class="form-group"><label>Document Name</label><input type="text" id="vaultName" required /></div>
+              <div class="form-group"><label>Type</label><select id="vaultType"><option>Claim Form</option><option>Adjudication Letter</option><option>Receipt</option><option>Demand Notice</option><option>Contract</option><option>NHIS Accreditation</option><option>ID / TIN</option></select></div>
+              <div class="form-group"><label>Customer</label><select id="vaultCustomer"></select></div>
+              <div class="form-group"><label>Linked Claim No</label><input type="text" id="vaultClaimNo" /></div>
+              <div class="span-2"><button type="submit" class="btn btn-primary">Add to Vault</button></div>
+            </form>
+          </div>
+          <div class="card">
+            <input type="search" id="vaultSearch" placeholder="Search documents..." style="margin-bottom:10px;max-width:320px;" />
+            <div class="table-wrap"><table class="table" id="vaultTable"><thead><tr><th>Name</th><th>Type</th><th>Customer</th><th>Claim No</th><th>Date</th><th>By</th><th>Action</th></tr></thead><tbody></tbody></table></div>
+          </div>
+        </section>
+
+        <!-- 12. USERS & AUDIT TRAIL -->
+        <section id="page-users" class="page">
+          <div class="card">
+            <div class="action-bar">
+              <h3>User Accounts</h3>
+              <button class="btn btn-primary" onclick="App.openUserModal()">+ Add User</button>
+            </div>
+            <div class="table-wrap"><table class="table" id="usersTable"><thead><tr><th>Name</th><th>Email</th><th>Role</th><th>Branch</th><th>Status</th><th>Last Login</th><th>Action</th></tr></thead><tbody></tbody></table></div>
+          </div>
+
+          <div class="card">
+            <div class="action-bar">
+              <h3>Audit Trail</h3>
+              <div class="btn-row">
+                <input type="search" id="auditSearch" placeholder="Filter audit log..." />
+                <button class="btn btn-outline" onclick="App.exportAuditExcel()">Export Excel</button>
+                <button class="btn btn-danger btn-sm" onclick="App.clearAudit()">Clear</button>
+              </div>
+            </div>
+            <div class="table-wrap"><table class="table" id="auditTable"><thead><tr><th>Date</th><th>User</th><th>Action</th><th>Detail</th></tr></thead><tbody></tbody></table></div>
+          </div>
+        </section>
+
+        <!-- 13. SETTINGS -->
+        <section id="page-settings" class="page">
+          <div class="tabs">
+            <button class="tab-btn active" data-tab="set-company">Company &amp; Letterhead</button>
+            <button class="tab-btn" data-tab="set-customers">Customers &amp; Branches</button>
+            <button class="tab-btn" data-tab="set-ai">AI &amp; Exclusions</button>
+            <button class="tab-btn" data-tab="set-tariff">Tariff Price List</button>
+            <button class="tab-btn" data-tab="set-data">Backup, Templates &amp; Cloud</button>
+          </div>
+
+          <div id="set-company" class="tab-panel active card">
+            <h3>Company Profile &amp; Preferences</h3>
+            <form id="companyForm" class="form-grid">
+              <div class="form-group"><label>Company Name</label><input type="text" id="setCompName" required /></div>
+              <div class="form-group"><label>Tagline</label><input type="text" id="setCompTagline" /></div>
+              <div class="form-group"><label>Phone</label><input type="text" id="setCompPhone" /></div>
+              <div class="form-group"><label>Email</label><input type="email" id="setCompEmail" /></div>
+              <div class="form-group"><label>TIN</label><input type="text" id="setCompTIN" /></div>
+              <div class="form-group"><label>Currency</label><select id="setCurrency"><option>GHS</option><option>USD</option><option>EUR</option></select></div>
+              <div class="form-group"><label>Default Credit Period (Days)</label><input type="number" id="setDefaultCredit" value="30" /></div>
+              <div class="form-group"><label>Location</label><input type="text" id="setCompLocation" /></div>
+              <div class="form-group span-2"><label>Address</label><input type="text" id="setCompAddress" /></div>
+              <div class="form-group"><label>Bank Name</label><input type="text" id="setBankName" /></div>
+              <div class="form-group"><label>Account No</label><input type="text" id="setAccountNo" /></div>
+              <div class="form-group"><label>MoMo No</label><input type="text" id="setMomoNo" /></div>
+              <div class="form-group"><label>Receipt Footer</label><input type="text" id="setReceiptFooter" /></div>
+              <div class="span-2"><button type="submit" class="btn btn-primary">Save Company Settings</button></div>
+            </form>
+          </div>
+
+          <div id="set-customers" class="tab-panel card">
+            <div class="action-bar">
+              <h3>Customers</h3>
+              <div class="btn-row">
+                <button class="btn btn-primary" onclick="App.openCustomerModal()">+ Add Customer</button>
+                <button class="btn btn-outline" onclick="App.openImportModal('customers')">Upload Customers Excel</button>
+              </div>
+            </div>
+            <div class="table-wrap"><table class="table" id="customersTable"><thead><tr><th>Name</th><th>Category</th><th>Phone</th><th>Credit</th><th>Limit</th><th>Status</th><th>Action</th></tr></thead><tbody></tbody></table></div>
+            <hr class="sep" />
+            <h3>Branches</h3>
+            <div class="btn-row" style="margin-bottom:10px;">
+              <input type="text" id="newBranchName" placeholder="New branch name" />
+              <button class="btn btn-secondary" onclick="App.addBranch()">Add Branch</button>
+            </div>
+            <div class="table-wrap"><table class="table" id="branchesTable"><thead><tr><th>Branch</th><th>Action</th></tr></thead><tbody></tbody></table></div>
+          </div>
+
+          <div id="set-ai" class="tab-panel card">
+            <h3>AI Provider &amp; Vetting Exclusions</h3>
+            <form id="aiSettingsForm" class="form-grid">
+              <div class="form-group"><label>Provider</label><select id="aiProvider"><option value="offline">Built-in Offline Rule Engine</option><option value="openai">OpenAI</option><option value="claude">Claude</option><option value="gemini">Gemini</option></select></div>
+              <div class="form-group"><label>Model</label><input type="text" id="aiModel" value="gpt-4o-mini" /></div>
+              <div class="form-group span-2"><label>API Key (Optional)</label><input type="password" id="aiApiKey" placeholder="Stored locally in browser" /></div>
+              <div class="span-2"><button type="submit" class="btn btn-primary">Save AI Config</button></div>
+            </form>
+            <hr class="sep" />
+            <h4>Exclusions List</h4>
+            <div class="btn-row" style="margin-bottom:10px;">
+              <input type="text" id="newExclusionInput" placeholder="e.g. cosmetic surgery" />
+              <button class="btn btn-secondary" onclick="App.addExclusion()">Add Exclusion</button>
+            </div>
+            <div id="exclusionsList" class="chip-list"></div>
+          </div>
+
+          <div id="set-tariff" class="tab-panel card">
+            <div class="action-bar">
+              <h3>Tariff / Price List</h3>
+              <div class="btn-row">
+                <button class="btn btn-outline" onclick="App.openImportModal('tariff')">Upload Tariff Excel</button>
+                <button class="btn btn-outline" onclick="App.exportTariffExcel()">Export Tariff</button>
+              </div>
+            </div>
+            <form id="tariffForm" class="form-grid" style="margin-bottom:12px;">
+              <div class="form-group"><label>Item Name</label><input type="text" id="tariffItem" required /></div>
+              <div class="form-group"><label>Price</label><input type="number" step="0.01" id="tariffPrice" required /></div>
+              <div class="form-group"><label>Category</label><input type="text" id="tariffCat" value="Drug" /></div>
+              <div class="form-group" style="align-self:end;"><button type="submit" class="btn btn-primary">Add Tariff Item</button></div>
+            </form>
+            <div class="table-wrap"><table class="table" id="tariffTable"><thead><tr><th>Item</th><th>Price</th><th>Category</th><th>Action</th></tr></thead><tbody></tbody></table></div>
+          </div>
+
+          <div id="set-data" class="tab-panel card">
+            <h3>Blank Excel Import Templates</h3>
+            <div class="btn-row" style="margin-bottom:16px;">
+              <button class="btn btn-outline" onclick="App.downloadTemplate('claims')">Claims Template</button>
+              <button class="btn btn-outline" onclick="App.downloadTemplate('collections')">Collections Template</button>
+              <button class="btn btn-outline" onclick="App.downloadTemplate('customers')">Customers Template</button>
+              <button class="btn btn-outline" onclick="App.downloadTemplate('adjudication')">Adjudication Template</button>
+              <button class="btn btn-outline" onclick="App.downloadTemplate('tariff')">Tariff Template</button>
+            </div>
+            <hr class="sep" />
+            <h3>Backup &amp; Restore</h3>
+            <div class="btn-row" style="margin-bottom:16px;">
+              <button class="btn btn-primary" onclick="App.downloadBackup()">Download Full Backup JSON</button>
+              <label class="btn btn-outline">Restore Backup JSON <input type="file" id="restoreFile" accept=".json" hidden /></label>
+              <button class="btn btn-danger" onclick="App.clearAllData()">Clear All Data</button>
+            </div>
+            <hr class="sep" />
+            <h3>Supabase Auth &amp; Live Cloud Sync</h3>
+            <p id="sbStatusText" class="helper-text" style="margin-bottom:10px;">Status: Not connected (running offline via localStorage)</p>
+            <form id="supabaseForm" class="form-grid">
+              <div class="form-group"><label>Supabase Project URL</label><input type="text" id="sbUrl" placeholder="https://your-project.supabase.co" /></div>
+              <div class="form-group"><label>Supabase Anon Key</label><input type="password" id="sbKey" placeholder="Public anon key only" /></div>
+              <div class="form-group"><label>Team Email (Supabase Auth)</label><input type="email" id="sbEmail" placeholder="staff@derrahealth.com" /></div>
+              <div class="form-group"><label>Team Password</label><input type="password" id="sbPass" placeholder="Min. 6 characters" /></div>
+              <div class="span-2 btn-row">
+                <button type="submit" class="btn btn-secondary">Save &amp; Sign In</button>
+                <button type="button" class="btn btn-outline" id="sbSignUpBtn">Create Account (Sign Up)</button>
+                <button type="button" class="btn btn-primary" onclick="App.pullLiveTables()">Pull Live Tables</button>
+                <button type="button" class="btn btn-outline" onclick="App.pushAllLiveTables()">Push Local Rows to Tables</button>
+                <button type="button" class="btn btn-danger btn-sm" onclick="App.signOutSupabase()">Disconnect</button>
+              </div>
+            </form>
+          </div>
+        </section>
+      </main>
+    </div>
+  </div>
+
+  <!-- MODAL -->
+  <div id="modalOverlay" class="modal-overlay hidden">
+    <div class="modal-card">
+      <div class="modal-header">
+        <h3 id="modalTitle">Modal</h3>
+        <button class="icon-btn" onclick="App.closeModal()">&times;</button>
+      </div>
+      <div id="modalBody" class="modal-body"></div>
+    </div>
+  </div>
+
+  <!-- TOASTS -->
+  <div id="toastContainer" class="toast-container"></div>
+
+  <script src="app.js"></script>
+</body>
+</html>
