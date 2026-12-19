@@ -185,14 +185,16 @@ const App = {
       const a = document.createElement('a');
       a.href = url;
       a.download = filename;
+      a.target = '_blank';
       a.rel = 'noopener';
       a.style.display = 'none';
       document.body.appendChild(a);
       a.click();
       setTimeout(() => {
-        document.body.removeChild(a);
+        if (a.parentNode) document.body.removeChild(a);
         URL.revokeObjectURL(url);
-      }, 1500);
+      }, 60000);
+      this.toast(`Downloading ${filename}...`);
     } catch (e) {
       const reader = new FileReader();
       reader.onload = () => {
@@ -895,8 +897,8 @@ const App = {
 
       let branchRowIdx = -1;
       for (let i = 0; i < Math.min(15, aoa.length); i++) {
-        const cells = (aoa[i] || []).map(v => String(v || '').trim().toUpperCase());
-        const hits = cells.filter(c => branchTokens.some(b => c.includes(b) || b.includes(c))).length;
+        const cells = (aoa[i] || []).map(v => String(v || '').trim().toUpperCase()).filter(Boolean);
+        const hits = cells.filter(c => c.length >= 3 && branchTokens.some(b => c.includes(b) || b.includes(c))).length;
         const hasCompanies = cells.some(c => c.includes('COMPAN') || c.includes('PAYER') || c.includes('INSURER'));
         if ((hasCompanies && hits >= 1) || hits >= 2) {
           branchRowIdx = i;
@@ -907,7 +909,7 @@ const App = {
       let typeRowIdx = -1;
       if (branchRowIdx >= 0) {
         for (let r = branchRowIdx + 1; r <= Math.min(branchRowIdx + 3, aoa.length - 1); r++) {
-          const tCells = (aoa[r] || []).map(v => String(v || '').trim().toUpperCase());
+          const tCells = (aoa[r] || []).map(v => String(v || '').trim().toUpperCase()).filter(Boolean);
           if (tCells.some(c => c.includes('SUM') || c.includes('QTY') || c.includes('AMOUNT'))) {
             typeRowIdx = r;
             break;
@@ -1451,7 +1453,13 @@ const App = {
     const rows = this.db.adjudications.filter(a => (r==='ALL'||a.reason===r) && (s==='ALL'||a.status===s) && (c==='ALL'||a.customer===c));
     document.querySelector('#adjTable tbody').innerHTML = rows.map(a=>`<tr><td>${a.date}</td><td>${a.claimNo}</td><td>${a.customer}</td><td>${a.item}</td><td>${a.reason}</td><td>${a.response}</td><td class="num">${this.fmt(a.amountRejected)}</td><td class="num">${this.fmt(a.amountReclaimed)}</td><td>${a.status}</td><td>-</td></tr>`).join('');
   },
-  generateAdjLetterPDF() { const { jsPDF } = window.jspdf; const doc = new jsPDF(); doc.text(this.db.company.name, 14, 18); doc.autoTable({ startY: 26, head: [['Date','Claim','Item','Reason','Rejected']], body: this.db.adjudications.map(a=>[a.date,a.claimNo,a.item,a.reason,this.fmt(a.amountRejected)]) }); doc.save('Adjudication_Letter.pdf'); },
+  generateAdjLetterPDF() {
+    const { jsPDF } = window.jspdf;
+    const doc = new jsPDF();
+    doc.text(this.db.company.name, 14, 18);
+    doc.autoTable({ startY: 26, head: [['Date','Claim','Item','Reason','Rejected']], body: this.db.adjudications.map(a=>[a.date,a.claimNo,a.item,a.reason,this.fmt(a.amountRejected)]) });
+    this.mobileSafeDownload(doc.output('blob'), 'Adjudication_Letter.pdf');
+  },
 
   renderDemand() {
     const cat = $('dnFilterCat')?.value || 'ALL', days = $('dnFilterDays')?.value || 'ALL', q = ($('dnSearch')?.value || '').toLowerCase();
@@ -1575,10 +1583,20 @@ const App = {
   exportClaimsExcel() { this.exportToExcel(this.db.claims, 'Claims_Register.xlsx'); },
   exportCollectionsExcel() { this.exportToExcel(this.db.collections, 'Collections.xlsx'); },
   exportVetExcel() { this.exportToExcel(this.vetResults, 'Vet_Results.xlsx'); },
-  exportVetPDF() { const { jsPDF } = window.jspdf; const doc = new jsPDF(); doc.autoTable({ head: [['Claim','Customer','Item','Flag','Reason']], body: this.vetResults.map(r=>[r.claimNo,r.custName,r.item,r.flag,r.reason]) }); doc.save('Vet_Results.pdf'); },
+  exportVetPDF() {
+    const { jsPDF } = window.jspdf;
+    const doc = new jsPDF();
+    doc.autoTable({ head: [['Claim','Customer','Item','Flag','Reason']], body: this.vetResults.map(r=>[r.claimNo,r.custName,r.item,r.flag,r.reason]) });
+    this.mobileSafeDownload(doc.output('blob'), 'Vet_Results.pdf');
+  },
   exportAdjExcel() { this.exportToExcel(this.db.adjudications, 'Adjudications.xlsx'); },
   exportSOAExcel() { this.exportToExcel(this.db.claims, 'SOA.xlsx'); },
-  downloadSOAPDF() { const { jsPDF } = window.jspdf; const doc = new jsPDF(); doc.text(`SOA - ${$('soaCustomer')?.value||''}`, 14, 16); doc.save('SOA.pdf'); },
+  downloadSOAPDF() {
+    const { jsPDF } = window.jspdf;
+    const doc = new jsPDF();
+    doc.text(`SOA - ${$('soaCustomer')?.value||''}`, 14, 16);
+    this.mobileSafeDownload(doc.output('blob'), 'SOA.pdf');
+  },
   exportReceivablesExcel() { this.exportToExcel(this.db.claims, 'Receivables.xlsx'); },
   exportAgeingExcel() { this.exportToExcel(this.getOverdueCustomers().map(o=>({Customer:o.cust.name,Balance:o.balance})), 'Ageing.xlsx'); },
   exportDemandExcel() { this.exportToExcel(this.db.demandNotices, 'Demand_Notices.xlsx'); },
