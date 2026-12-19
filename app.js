@@ -30,26 +30,23 @@ const App = {
   vetResults: [],
   charts: {},
   pendingAIUpload: null,
+  modalPrintPayloads: {},
 
   init() {
     this.injectIcons();
     this.loadDB();
     this.applyBranding();
     this.bindEvents();
-    // Modal close
     $('modalCloseBtn')?.addEventListener('click', () => this.closeModal());
     $('modalOverlay')?.addEventListener('click', (e) => { if (e.target.id === 'modalOverlay') this.closeModal(); });
-    // Close smart search dropdown on outside click
     document.addEventListener('click', (e) => {
       const wrap = document.querySelector('.global-search-wrap');
       if (wrap && !wrap.contains(e.target)) $('globalSearchResults')?.classList.add('hidden');
     });
-    // Restore session
     try {
       const saved = sessionStorage.getItem('derra_session_user');
       if (saved) { this.user = JSON.parse(saved); this.enterApp(); return; }
-    } catch(e) {}
-    // Show login
+    } catch (e) {}
     $('loginScreen')?.classList.remove('hidden');
     $('appShell')?.classList.add('hidden');
     this.updateSupabaseStatus();
@@ -181,6 +178,31 @@ const App = {
     return found || fallback;
   },
 
+  /* MOBILE-SAFE DOWNLOAD HELPER */
+  mobileSafeDownload(blob, filename) {
+    try {
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = filename;
+      a.rel = 'noopener';
+      a.style.display = 'none';
+      document.body.appendChild(a);
+      a.click();
+      setTimeout(() => {
+        document.body.removeChild(a);
+        URL.revokeObjectURL(url);
+      }, 1500);
+    } catch (e) {
+      const reader = new FileReader();
+      reader.onload = () => {
+        const w = window.open(reader.result, '_blank');
+        if (!w) this.toast('Allow pop-ups or use browser Share/Save to download ' + filename, true);
+      };
+      reader.readAsDataURL(blob);
+    }
+  },
+
   /* BRANDING, LOGO FLICKER, LETTERHEAD & SCOPED PRINT */
   applyBranding() {
     const logo = this.db.company.logo;
@@ -255,6 +277,12 @@ const App = {
       window.print();
       setTimeout(cleanup, 1200);
     }, 250);
+  },
+
+  printPayload(key) {
+    const item = this.modalPrintPayloads[key];
+    if (!item) return;
+    this.printHtml(item.html, { title: item.title, landscape: Boolean(item.landscape) });
   },
 
   printElement(tableId, title) {
@@ -538,7 +566,6 @@ const App = {
     this.navigate('dashboard');
   },
 
-  /* Inject Clear All Figures button into Settings without altering existing layout */
   ensureClearAllFiguresButton() {
     if ($('clearAllFiguresBtn')) return;
     const host = $('set-data') || document.querySelector('#page-settings .btn-row') || $('page-settings');
@@ -553,7 +580,6 @@ const App = {
     targetRow.appendChild(btn);
   },
 
-  /* Inject quick status filter on Claims page without altering table HTML */
   ensureClaimsStatusQuickFilter() {
     if ($('claimsQuickStatusBar')) return;
     const bar = document.querySelector('#page-claims .filter-bar');
@@ -575,11 +601,17 @@ const App = {
     this.renderClaims();
   },
 
-  /* Ensure bulk vet input accepts PDF files */
   ensurePDFVetAccept() {
     const inp = $('vetBulkFile');
-    if (inp && !String(inp.accept || '').includes('.pdf')) {
-      inp.accept = '.xlsx,.xls,.csv,.pdf';
+    if (!inp) return;
+    inp.accept = '.xlsx,.xls,.csv,.pdf,application/pdf';
+    inp.removeAttribute('capture');
+    if (!$('vetPdfHint')) {
+      const hint = document.createElement('div');
+      hint.id = 'vetPdfHint';
+      hint.className = 'helper-text';
+      hint.textContent = 'Accepted formats: Excel (.xlsx, .xls), CSV, and PDF claims.';
+      inp.parentElement?.appendChild(hint);
     }
   },
 
@@ -689,7 +721,6 @@ const App = {
       }
       return text;
     }
-    // Offline fallback: decode readable ASCII strings from PDF binary
     const raw = new TextDecoder('latin1').decode(buffer);
     return (raw.match(/\(([^()]{3,120})\)/g) || []).map(s => s.slice(1, -1)).join(' ');
   },
@@ -744,7 +775,7 @@ const App = {
     });
   },
 
-  /* 2. AI UPLOAD - 2-LEVEL MERGED HEADER + UNIVERSAL FALLBACK, DRAG & DROP, AUTO-CREATE, DUPLICATE SAFETY */
+  /* 2. AI UPLOAD - 2-LEVEL MERGED HEADER + UNIVERSAL FALLBACK, AUTO-CREATE, DUPLICATE SAFETY */
   normalizeBranch(raw, allowCreate = true) {
     const clean = String(raw || '')
       .replace(/\bbranch\b|\bclinic\b|\bfacility\b/gi, '')
@@ -754,7 +785,7 @@ const App = {
     if (!clean) return this.db.branches[0] || 'ASHAIMAN';
     const exact = this.db.branches.find(b => b === clean || b.startsWith(clean) || clean.startsWith(b) || b.includes(clean) || clean.includes(b));
     if (exact) return exact;
-    if (allowCreate) this.db.branches.push(clean);
+    if (allowCreate && !this.db.branches.includes(clean)) this.db.branches.push(clean);
     return clean;
   },
 
@@ -860,7 +891,6 @@ const App = {
       const fileMonth = this.detectMonthFromText(file.name, 'SEP');
       const isPrivateInsuranceSheet = /insurance|claims/i.test(file.name) || /insurance/i.test(String((aoa[1] || []).join(' ')));
 
-      // 1. Scan first 10 rows for 2-level merged header (Branch Row + SUM/QTY Row)
       let branchRowIdx = -1;
       for (let i = 0; i < Math.min(10, aoa.length); i++) {
         const upCells = (aoa[i] || []).map(v => String(v || '').trim().toUpperCase());
@@ -952,7 +982,6 @@ const App = {
           });
         }
       } else {
-        // 7. UNIVERSAL FALLBACK: scan first 15 rows for Customer-like + Amount/Branch/Month-like header
         let headerRowIdx = -1, headers = [];
         for (let i = 0; i < Math.min(15, aoa.length); i++) {
           const row = (aoa[i] || []).map(v => String(v || '').trim().toLowerCase());
@@ -1078,7 +1107,12 @@ const App = {
         return `<tr><td>${this.escapeHtml(n.claimNo || 'Auto')}</td><td>${this.escapeHtml(n.customer)}</td><td>${this.escapeHtml(n.branch)}</td><td>${n.month} ${n.year}</td><td class="num">${this.fmt(n.amount)}</td><td>${pill}</td></tr>`;
       }).join('');
 
+      const zeroWarning = !normRows.length
+        ? `<div class="alert alert-danger" style="margin-bottom:10px;">0 importable rows detected. Check Console for "AI Branch Row" and confirm numeric values sit under SUM or branch/month columns.</div>`
+        : '';
+
       $('aiUploadPreview').innerHTML = `
+        ${zeroWarning}
         <div class="helper-text" style="margin-bottom:8px;"><strong>File:</strong> ${this.escapeHtml(file.name)} | <strong>Sheet:</strong> ${this.escapeHtml(sheetName)} | <strong>Detected:</strong> ${layoutName} (header row ${headerDisplayRow})</div>
         <div class="kpi-grid" style="grid-template-columns:repeat(3,1fr);margin-bottom:10px;">
           <div class="kpi-card"><span>Total Rows</span><strong>${totalRowsFound}</strong></div>
@@ -1095,13 +1129,13 @@ const App = {
 
   commitAIUpload() {
     if (!this.pendingAIUpload) return;
-    const autoCreate = $('aiAutoCreateCust')?.checked ?? true;
+    const autoCreate = $('aiAutoCreateCust') ? $('aiAutoCreateCust').checked : true;
     let imported = 0, createdCustomers = 0;
 
     this.pendingAIUpload.normRows.forEach((n, idx) => {
       if (n.isDuplicate || n.amount <= 0) return;
       const before = this.db.customers.length;
-      const cust = this.matchOrCreateCustomer(n.rawCustomer || n.customer, n.categoryHint || '', autoCreate);
+      const cust = this.matchOrCreateCustomer(n.rawCustomer || n.customer, n.categoryHint || 'Private Insurance', autoCreate);
       if (!cust) return;
       if (this.db.customers.length > before) createdCustomers++;
       const branch = this.normalizeBranch(n.branch, autoCreate);
@@ -1114,8 +1148,8 @@ const App = {
         category: cust.category,
         branch,
         month: n.month,
-        year: n.year,
-        amount: n.amount,
+        year: Number(n.year) || 2026,
+        amount: Number(n.amount) || 0,
         qty: n.qty || 1,
         type: 'OPD',
         diagnosis: '',
@@ -1133,6 +1167,11 @@ const App = {
     this.populateDropdowns();
     this.renderBranchPicker('vetBranchPicker', ['ALL']);
     this.closeModal();
+
+    const years = [...new Set(this.db.claims.map(c => String(c.year)).filter(Boolean))];
+    if (years.length && $('dashYear') && !years.includes($('dashYear').value)) $('dashYear').value = years[0];
+    if (years.length && $('claimsYear') && !years.includes($('claimsYear').value)) $('claimsYear').value = years[0];
+
     this.renderClaims();
     this.renderReceivables();
     this.renderDashboard();
@@ -1183,7 +1222,6 @@ const App = {
     $('kpiErrors').textContent = this.vetResults.filter(r=>r.result!=='Matched').length;
     $('dashTopBalances').innerHTML = this.db.customers.map(c=>({n:c.name,b:this.customerBalance(c.name)})).filter(x=>x.b>0).sort((a,b)=>b.b-a.b).slice(0,5).map(x=>`<div class="mini-item"><span>${this.escapeHtml(x.n)}</span><strong>${this.fmt(x.b)}</strong></div>`).join('') || '<span class="helper-text">None</span>';
     $('dashTopPerformers').innerHTML = `<div class="mini-item"><span>Top Branch</span><strong>${this.db.branches[0]||'-'}</strong></div><div class="mini-item"><span>Active User</span><strong>${this.escapeHtml(this.user?.name||'Admin')}</strong></div>`;
-    // 5. Status counts per status on Dashboard
     $('dashStuckFollowups').innerHTML = CLAIM_STATUSES.map(st =>
       `<div class="mini-item"><span>${st}</span><strong>${claims.filter(c => c.status === st).length}</strong></div>`
     ).join('') + `<div class="mini-item"><span>Follow-ups</span><strong>${this.db.followups.length}</strong></div>`;
@@ -1279,7 +1317,7 @@ const App = {
     this.toast(`Cleared ${n} claims. Customers kept.`);
   },
 
-  /* 4. CLEAR ALL FIGURES FOR FRESH UPLOAD (AUTO-BACKUP + TYPE "CLEAR") */
+  /* 4. CLEAR ALL FIGURES FOR FRESH UPLOAD */
   clearAllFigures() {
     const check = prompt('This will auto-download a backup JSON and clear Claims, Collections, Adjustments, Adjudications, Demand Notices, Follow-ups, Vault docs, and Vet Results.\n\nCustomers, Branches, Tariff, Exclusions, Company Settings, and Users will be KEPT.\n\nType CLEAR to confirm:');
     if (check !== 'CLEAR') return this.toast('Clear cancelled.', true);
@@ -1431,7 +1469,9 @@ const App = {
   showReceipt(id) {
     const r = this.db.collections.find(x=>x.id===id); if (!r) return;
     const body = `<p><strong>Receipt:</strong> ${r.receiptNo} | <strong>Date:</strong> ${r.date}</p><p><strong>Customer:</strong> ${this.escapeHtml(r.customer)}</p><p><strong>Amount:</strong> ${this.fmt(r.amount)} (${r.method})</p><p><strong>Balance After:</strong> ${this.fmt(r.balanceAfter)}</p>`;
-    this.openModal('Receipt ' + r.receiptNo, `${this.letterheadHtml()}${body}<button class="btn btn-primary" style="margin-top:12px" onclick="App.printHtml('${body.replace(/'/g,"\\'")}', { title: 'Receipt ${r.receiptNo}' })">Print Receipt</button>`);
+    const key = 'rct_' + r.id;
+    this.modalPrintPayloads[key] = { html: body, title: `Receipt ${r.receiptNo}` };
+    this.openModal('Receipt ' + r.receiptNo, `${this.letterheadHtml()}${body}<button class="btn btn-primary" style="margin-top:12px" onclick="App.printPayload('${key}')">Print Receipt</button>`);
   },
 
   saveAdjudication(e) {
@@ -1456,7 +1496,9 @@ const App = {
   openDemandPreview(name) {
     const bal = this.customerBalance(name), no = `DN-${new Date().getFullYear()}-${String(this.db.demandNotices.length+1).padStart(3,'0')}`;
     const body = `<p><strong>Ref:</strong> ${no} | <strong>TO:</strong> ${this.escapeHtml(name)}</p><p>Overdue balance: <strong>${this.fmt(bal)}</strong>.</p>`;
-    this.openModal('Demand Notice ' + no, `${this.letterheadHtml()}${body}<button class="btn btn-primary" onclick="App.printHtml('${body.replace(/'/g,"\\'")}', { title: 'Demand Notice ${no}' })">Print Notice</button>`);
+    const key = 'dn_' + no;
+    this.modalPrintPayloads[key] = { html: body, title: `Demand Notice ${no}` };
+    this.openModal('Demand Notice ' + no, `${this.letterheadHtml()}${body}<button class="btn btn-primary" onclick="App.printPayload('${key}')">Print Notice</button>`);
   },
   bulkGenerateDemand() { [...document.querySelectorAll('.dn-check:checked')].forEach(c=>this.db.demandNotices.unshift({id:this.uid('dn'),date:this.today(),noticeNo:'DN-'+Date.now(),customer:c.value,amount:this.customerBalance(c.value),deadline:this.today(),status:'Sent'})); this.saveDB(); this.renderDemand(); },
 
@@ -1556,7 +1598,14 @@ const App = {
   },
   openPasteModal() { this.openModal('Paste Tab-Separated Claims', `<textarea id="pa" rows="6" style="width:100%"></textarea><button class="btn btn-primary" style="margin-top:8px" onclick="App.processPaste()">Import</button>`); },
   processPaste() { $('pa').value.split('\n').filter(Boolean).forEach(l=>{const[cu,br,mo,no,amt,qty]=l.split('\t');if(cu&&amt)this.db.claims.unshift({id:this.uid('cl'),claimNo:no||'CLM-'+Date.now(),customer:cu.trim(),category:'Corporate',branch:(br||'ASHAIMAN').toUpperCase(),month:(mo||'JAN').toUpperCase(),year:2026,amount:Number(amt),qty:Number(qty||1),status:'Submitted',errors:[],history:[]});}); this.saveDB(); this.closeModal(); this.renderClaims(); },
-  exportToExcel(d, fn) { const ws = XLSX.utils.json_to_sheet(d); const wb = XLSX.utils.book_new(); XLSX.utils.book_append_sheet(wb, ws, 'Sheet1'); XLSX.writeFile(wb, fn); },
+  exportToExcel(d, fn) {
+    const ws = XLSX.utils.json_to_sheet(d);
+    const wb = XLSX.utils.book_new();
+    XLSX.utils.book_append_sheet(wb, ws, 'Sheet1');
+    const wbout = XLSX.write(wb, { bookType: 'xlsx', type: 'array' });
+    const blob = new Blob([wbout], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' });
+    this.mobileSafeDownload(blob, fn);
+  },
   exportClaimsExcel() { this.exportToExcel(this.db.claims, 'Claims_Register.xlsx'); },
   exportCollectionsExcel() { this.exportToExcel(this.db.collections, 'Collections.xlsx'); },
   exportVetExcel() { this.exportToExcel(this.vetResults, 'Vet_Results.xlsx'); },
@@ -1572,7 +1621,10 @@ const App = {
   exportAuditExcel() { this.exportToExcel(this.db.audit, 'Audit.xlsx'); },
   exportTariffExcel() { this.exportToExcel(this.db.tariff, 'Tariff.xlsx'); },
   downloadTemplate(t) { const m = { claims:[{Customer:'',Branch:'ASHAIMAN',JAN:0,FEB:0,MAR:0,APR:0,MAY:0,JUN:0,JUL:0,AUG:0,SEP:0,OCT:0,NOV:0,DEC:0}], collections:[{Customer:'',Branch:'ASHAIMAN',Month:'JAN',Amount:0}], customers:[{Name:'',Category:'Corporate'}], adjudication:[{Date:'','Claim No':'',Customer:'','Item Rejected':'',Reason:'','Amount Rejected':0}], tariff:[{Item:'',Price:0,Category:'Drug'}] }; this.exportToExcel(m[t], `Template_${t}.xlsx`); },
-  downloadBackup() { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([JSON.stringify(this.db,null,2)],{type:'application/json'})); a.download = `Derra_Backup_${this.today()}.json`; a.click(); },
+  downloadBackup() {
+    const blob = new Blob([JSON.stringify(this.db, null, 2)], { type: 'application/json' });
+    this.mobileSafeDownload(blob, `Derra_Backup_${this.today()}.json`);
+  },
   restoreBackup(e) { const f = e.target.files[0]; if(!f)return; const r = new FileReader(); r.onload = ()=>{ this.db = JSON.parse(r.result); this.saveDB(); this.applyBranding(); this.populateDropdowns(); this.renderSettings(); this.toast('Backup restored.'); }; r.readAsText(f); },
   clearAllData() { if(!confirm('Reset all local data?'))return; localStorage.removeItem(STORAGE_KEY); sessionStorage.removeItem('derra_session_user'); location.reload(); }
 };
