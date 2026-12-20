@@ -1064,6 +1064,46 @@ const App = {
     if (this.renderCustomers) this.renderCustomers();
     if (this.renderDashboard) this.renderDashboard();
   },
+    openEditCustomers() {
+    const cats = ['Private Health Insurance', 'Corporate', 'NHIS', 'Private Insurance', 'Cash'];
+    const rows = this.db.customers.map(c => `
+      <tr>
+        <td>${this.escapeHtml(c.name)}</td>
+        <td>
+          <select data-edit-cat="${c.id}" class="input" style="min-width:160px;">
+            ${cats.map(cat => `<option value="${cat}" ${c.category === cat ? 'selected' : ''}>${cat}</option>`).join('')}
+            ${!cats.includes(c.category) ? `<option value="${this.escapeHtml(c.category)}" selected>${this.escapeHtml(c.category)} (current)</option>` : ''}
+          </select>
+        </td>
+      </tr>`).join('');
+    this.openModal('Edit Customer Categories', `
+      <p class="helper-text" style="margin-bottom:10px;">Change category per customer. Corporate ones stay Corporate.</p>
+      <div class="table-wrap"><table class="table"><thead><tr><th>Customer</th><th>Category</th></tr></thead><tbody>${rows || '<tr><td colspan="2">No customers yet</td></tr>'}</tbody></table></div>
+      <button type="button" class="btn btn-primary" style="margin-top:12px;width:100%;" onclick="App.saveEditCustomers()">Save All Categories</button>
+    `);
+  },
+
+  saveEditCustomers() {
+    let changed = 0;
+    document.querySelectorAll('[data-edit-cat]').forEach(sel => {
+      const cust = this.db.customers.find(c => String(c.id) === sel.dataset.editCat);
+      if (cust && cust.category !== sel.value) {
+        const oldName = cust.name;
+        const oldCat = cust.category;
+        cust.category = sel.value;
+        changed++;
+        // Update that customer's claims too, so Dashboard totals move correctly
+        this.db.claims.forEach(cl => {
+          if (cl.customer === oldName && cl.category === oldCat) cl.category = sel.value;
+        });
+      }
+    });
+    this.saveDB();
+    this.closeModal();
+    this.toast(`Saved ${changed} customer categories`);
+    if (this.renderCustomers) this.renderCustomers();
+    if (this.renderDashboard) this.renderDashboard();
+  },
   commitAIUpload() {
     if (!this.pendingAIUpload) return;
     const autoCreate = $('aiAutoCreateCust') ? $('aiAutoCreateCust').checked : true;
