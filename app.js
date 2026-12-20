@@ -1045,6 +1045,25 @@ const App = {
       `;
     });
   },
+    fixCategory() {
+    let fixedCust = 0, fixedClaims = 0;
+    this.db.customers.forEach(c => {
+      if (c.category === 'Private Insurance' || c.category === 'Health Insurance') {
+        c.category = 'Private Health Insurance';
+        fixedCust++;
+      }
+    });
+    this.db.claims.forEach(c => {
+      if (c.category === 'Private Insurance' || c.category === 'Health Insurance') {
+        c.category = 'Private Health Insurance';
+        fixedClaims++;
+      }
+    });
+    this.saveDB();
+    this.toast(`Fixed ${fixedCust} customers + ${fixedClaims} claims to Private Health Insurance`);
+    if (this.renderCustomers) this.renderCustomers();
+    if (this.renderDashboard) this.renderDashboard();
+  },
   commitAIUpload() {
     if (!this.pendingAIUpload) return;
     const autoCreate = $('aiAutoCreateCust') ? $('aiAutoCreateCust').checked : true;
