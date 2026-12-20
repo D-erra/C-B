@@ -946,11 +946,9 @@ const App = {
             if (String(typeRow[c] || '').toUpperCase().includes('QTY')) { qtyCol = c; break; }
           }
         }
-          const t = String(typeRow[c] || '').toUpperCase();
-          if (t.includes('QTY')) { qtyCol = c; break; }
-        }
+         
         sc.qtyCol = qtyCol;
-      });
+      }
 
       layoutName = `2-Level Merged Header (${sumCols.length} SUM cols)`;
       headerDisplayRow = branchRowIdx + 1;
