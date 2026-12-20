@@ -928,9 +928,26 @@ const App = {
         }
       }
       // Attach real QTY col to each SUM col - QTY is next col with QTY in typeRow
-      sumCols.forEach(sc => {
+           sumCols.forEach(sc => {
         let qtyCol = -1;
-        for (let c = sc.col + 1; c < Math.min(sc.col + 3, maxCols); c++) {
+        // Look for QTY col that belongs to SAME branch, either side of SUM
+        for (let c = 0; c < maxCols; c++) {
+          const t = String(typeRow[c] || '').toUpperCase();
+          if (!t.includes('QTY')) continue;
+          // Branch for this QTY col = last branch name at or before this col
+          let b = '';
+          for (let k = 0; k <= c; k++) {
+            const rb = String(branchRow[k] || '').replace(/\s+/g,' ').trim().toUpperCase();
+            if (rb && !rb.startsWith('SUM') && !rb.startsWith('QTY')) b = rb;
+          }
+          if (b === sc.branch) { qtyCol = c; break; }
+        }
+        // Fallback: QTY just before/after SUM
+        if (qtyCol === -1) {
+          for (let c = Math.max(0, sc.col - 2); c < Math.min(sc.col + 3, maxCols); c++) {
+            if (String(typeRow[c] || '').toUpperCase().includes('QTY')) { qtyCol = c; break; }
+          }
+        }
           const t = String(typeRow[c] || '').toUpperCase();
           if (t.includes('QTY')) { qtyCol = c; break; }
         }
