@@ -156,11 +156,17 @@ const App = {
   dueDateFor(year, month, creditDays = 30) { const m = this.monthIndex(month); const d = new Date(Number(year), m >= 0 ? m : 0, 28); d.setDate(d.getDate() + Number(creditDays || 30)); return d; },
   daysBetween(d1, d2) { return Math.floor((d2 - d1) / (1000 * 60 * 60 * 24)); },
 
-  parseMoney(val) {
-    if (typeof val === 'number') return Number.isFinite(val) ? val : 0;
-    const cleaned = String(val ?? '').replace(/GHS|GH₵|₵|,/gi, '').replace(/\s+/g, '').trim();
-    const num = parseFloat(cleaned);
-    return Number.isFinite(num) ? num : 0;
+  parseMoney(v) {
+    if (v == null || v === '') return 0;
+    let s = String(v).trim();
+    let neg = false;
+    if (/^\(.*\)$/.test(s)) { neg = true; s = s.slice(1, -1); }
+    s = s.replace(/GH₵|GHS|₵|GHs|\$/gi, '').replace(/\s/g, '').replace(/,/g, '');
+    if (s.startsWith('-')) { neg = true; s = s.slice(1); }
+    if (s === '-' || s === '--' || s.toLowerCase() === 'nil') return 0;
+    const n = parseFloat(s);
+    if (isNaN(n)) return 0;
+    return neg ? -Math.abs(n) : n;
   },
 
   detectYearFromText(text, fallback = 2026) {
@@ -865,205 +871,140 @@ const App = {
     }
   },
 
+   parseClaimsSummaryAOA(aoa, fileYear, fileMonth, isPrivateInsuranceSheet) {
+    const branchTokens = ['ASHAIMAN','MEDICAL MALL','MICHEL CAMP','MICHEAL CAMP','TEMA','AFENYO','AFENYA','ADJEI KOJO','TAKORADI'];
+    let branchRowIdx = -1;
+    for (let i = 0; i < Math.min(15, aoa.length); i++) {
+      const cells = (aoa[i] || []).map(v => String(v || '').trim().toUpperCase()).filter(Boolean);
+      const hits = cells.filter(c => branchTokens.some(b => c.includes(b) || b.includes(c))).length;
+      const hasCompanies = cells.some(c => c.includes('COMPAN') || c.includes('PAYER') || c.includes('INSURER'));
+      if ((hasCompanies && hits >= 1) || hits >= 2) { branchRowIdx = i; break; }
+    }
+    let typeRowIdx = -1;
+    if (branchRowIdx >= 0) {
+      for (let r = branchRowIdx + 1; r <= Math.min(branchRowIdx + 3, aoa.length - 1); r++) {
+        const tCells = (aoa[r] || []).map(v => String(v || '').trim().toUpperCase()).filter(Boolean);
+        if (tCells.some(c => c.includes('SUM') || c.includes('QTY') || c.includes('AMOUNT'))) { typeRowIdx = r; break; }
+      }
+    }
+
+    const normRows = [];
+    let totalRowsFound = 0, totalAmountExcel = 0, skippedDuplicateCount = 0, layoutName = '', headerDisplayRow = 1;
+
+    if (branchRowIdx >= 0 && typeRowIdx > branchRowIdx) {
+      const branchRow = aoa[branchRowIdx] || [];
+      const typeRow = aoa[typeRowIdx] || [];
+      let custCol = 0;
+      for (let c = 0; c < branchRow.length; c++) {
+        if (/compan|payer|insurer|customer/i.test(String(branchRow[c] || ''))) { custCol = c; break; }
+      }
+      const maxCols = Math.max(branchRow.length, typeRow.length);
+      let lastBranch = '';
+      const sumCols = [];
+      let totalCol = -1;
+
+      for (let c = 0; c < maxCols; c++) {
+        if (c === custCol) continue;
+        const rawB = String(branchRow[c] || '').replace(/\s+/g, ' ').trim().toUpperCase();
+        if (rawB && !rawB.startsWith('SUM') && !rawB.startsWith('QTY')) lastBranch = rawB;
+        const rawT = String(typeRow[c] || '').replace(/\s+/g, ' ').trim().toUpperCase();
+        if (lastBranch.includes('TOTAL') && (rawT.includes('TOTAL') || rawT === 'SUM' || rawT.includes('AMOUNT'))) { totalCol = c; continue; }
+        if (rawT.includes('QTY')) continue;
+        if (rawT === 'SUM' || rawT.startsWith('SUM') || rawT.includes('AMOUNT')) {
+          if (lastBranch && !lastBranch.includes('TOTAL')) sumCols.push({ col: c, branch: lastBranch });
+        }
+      }
+      // Attach real QTY col to each SUM col - QTY is next col with QTY in typeRow
+      sumCols.forEach(sc => {
+        let qtyCol = -1;
+        for (let c = sc.col + 1; c < Math.min(sc.col + 3, maxCols); c++) {
+          const t = String(typeRow[c] || '').toUpperCase();
+          if (t.includes('QTY')) { qtyCol = c; break; }
+        }
+        sc.qtyCol = qtyCol;
+      });
+
+      layoutName = `2-Level Merged Header (${sumCols.length} SUM cols)`;
+      headerDisplayRow = branchRowIdx + 1;
+
+      for (let r = typeRowIdx + 1; r < aoa.length; r++) {
+        const row = aoa[r] || [];
+        const rawCust = String(row[custCol] || '').replace(/\s+/g, ' ').trim();
+        if (!rawCust) continue;
+        const upCust = rawCust.toUpperCase();
+        if (upCust === 'TOTAL' || upCust.startsWith('TOTAL ') || upCust.includes('GRAND TOTAL') || upCust.includes('SUBTOTAL')) continue;
+        totalRowsFound++;
+        const existingCust = this.findExistingCustomer(rawCust);
+        const displayCust = existingCust ? existingCust.name : rawCust;
+        if (totalCol >= 0) totalAmountExcel += this.parseMoney(row[totalCol]);
+        let rowSum = 0;
+        sumCols.forEach(sc => {
+          const cleanAmt = this.parseMoney(row[sc.col]);
+          rowSum += cleanAmt;
+          if (cleanAmt <= 0) return;
+          const qty = sc.qtyCol >= 0 ? (Number(String(row[sc.qtyCol] || '').replace(/,/g,'')) || 1) : 1;
+          const branchName = this.normalizeBranch(sc.branch, false);
+          const isDup = this.db.claims.some(c => c.customer.toLowerCase() === displayCust.toLowerCase() && c.branch.toUpperCase() === branchName.toUpperCase() && c.month === fileMonth && Number(c.year) === fileYear);
+          if (isDup) skippedDuplicateCount++;
+          normRows.push({ claimNo:'', customer: displayCust, rawCustomer: rawCust, categoryHint: isPrivateInsuranceSheet ? 'Private Insurance' : '', isNewCustomer: !existingCust, branch: branchName, month: fileMonth, year: fileYear, amount: cleanAmt, qty: qty, isDuplicate: Boolean(isDup) });
+        });
+        if (totalCol < 0) totalAmountExcel += rowSum;
+      }
+    } else {
+      let headerRowIdx = 0;
+      for (let i = 0; i < Math.min(15, aoa.length); i++) {
+        const row = (aoa[i] || []).map(v => String(v || '').trim().toLowerCase());
+        if (row.some(c => ['customer','company','payer','insurer','scheme','name','debtor'].some(k => c.includes(k)))) { headerRowIdx = i; break; }
+      }
+      const headers = (aoa[headerRowIdx] || []).map(v => String(v || '').trim());
+      headerDisplayRow = headerRowIdx + 1;
+      const lower = headers.map(h => h.toLowerCase());
+      const custIdx = Math.max(0, lower.findIndex(h => ['customer','company','payer','insurer','name','debtor'].some(k => h.includes(k))));
+      const amtIdx = lower.findIndex(h => ['amount','total','sum'].some(k => h.includes(k)));
+      const brIdx = lower.findIndex(h => ['branch','facility','location'].some(k => h.includes(k)));
+      const qtyIdx = lower.findIndex(h => h.includes('qty') || h.includes('quantity'));
+      layoutName = 'Flat Header Fallback';
+      for (let r = headerRowIdx + 1; r < aoa.length; r++) {
+        const row = aoa[r] || [];
+        const rawCust = String(row[custIdx] || '').replace(/\s+/g, ' ').trim();
+        if (!rawCust || /^(total|grand total|subtotal)/i.test(rawCust)) continue;
+        totalRowsFound++;
+        const cleanAmt = this.parseMoney(amtIdx >= 0 ? row[amtIdx] : 0);
+        totalAmountExcel += cleanAmt;
+        if (cleanAmt <= 0) continue;
+        const branchName = this.normalizeBranch(brIdx >= 0 ? row[brIdx] : 'ASHAIMAN', false);
+        const existingCust = this.findExistingCustomer(rawCust);
+        normRows.push({ claimNo:'', customer: existingCust ? existingCust.name : rawCust, rawCustomer: rawCust, categoryHint: isPrivateInsuranceSheet ? 'Private Insurance' : '', isNewCustomer: !existingCust, branch: branchName, month: fileMonth, year: fileYear, amount: cleanAmt, qty: qtyIdx >= 0 ? (Number(String(row[qtyIdx]||'').replace(/,/g,'')) || 1) : 1, isDuplicate: false });
+      }
+    }
+    return { normRows, totalRowsFound, totalAmountExcel, skippedDuplicateCount, layoutName, headerDisplayRow, branchRowIdx, typeRowIdx };
+  },
+
   async prepareAIUpload(file) {
     if (!file) return;
     const ext = file.name.split('.').pop().toLowerCase();
     if (!['xlsx','xls','csv'].includes(ext)) {
-      $('aiUploadPreview').innerHTML = `<div class="alert alert-danger">Please upload a valid Excel (.xlsx, .xls) or CSV file.</div>`;
+      $('aiUploadPreview').innerHTML = `<div class="alert alert-danger">Please upload Excel or CSV.</div>`;
       return;
     }
-
     await this.withBuffer('AI is reading your sheet...', async () => {
       let wb;
-      try {
-        wb = XLSX.read(await file.arrayBuffer(), { type: 'array' });
-      } catch (e) {
-        $('aiUploadPreview').innerHTML = `<div class="alert alert-danger">Could not read Excel file.</div>`;
-        return;
-      }
+      try { wb = XLSX.read(await file.arrayBuffer(), { type: 'array' }); }
+      catch(e){ $('aiUploadPreview').innerHTML = `<div class="alert alert-danger">Could not read Excel file.</div>`; return; }
       const sheetName = wb.SheetNames[0];
       const ws = wb.Sheets[sheetName];
       const aoa = ws ? XLSX.utils.sheet_to_json(ws, { header: 1, defval: '', raw: false }) : [];
-      if (!aoa.length) {
-        $('aiUploadPreview').innerHTML = `<div class="alert alert-danger">This sheet has no data.</div>`;
-        return;
-      }
+      if (!aoa.length) { $('aiUploadPreview').innerHTML = `<div class="alert alert-danger">Sheet has no data.</div>`; return; }
 
       const fileYear = this.detectYearFromText(file.name, 2026);
       const fileMonth = this.detectMonthFromText(file.name, 'SEP');
       const isPrivateInsuranceSheet = /insurance|claims/i.test(file.name) || /insurance/i.test(sheetName);
 
-      const branchTokens = ['ASHAIMAN','MEDICAL MALL','MICHEL CAMP','MICHEAL CAMP','TEMA','AFENYO','AFENYA','ADJEI KOJO','TAKORADI'];
-
-      let branchRowIdx = -1;
-      for (let i = 0; i < Math.min(15, aoa.length); i++) {
-        const cells = (aoa[i] || []).map(v => String(v || '').trim().toUpperCase()).filter(Boolean);
-        const hits = cells.filter(c => c.length >= 3 && branchTokens.some(b => c.includes(b) || b.includes(c))).length;
-        const hasCompanies = cells.some(c => c.includes('COMPAN') || c.includes('PAYER') || c.includes('INSURER'));
-        if ((hasCompanies && hits >= 1) || hits >= 2) {
-          branchRowIdx = i;
-          break;
-        }
-      }
-
-      let typeRowIdx = -1;
-      if (branchRowIdx >= 0) {
-        for (let r = branchRowIdx + 1; r <= Math.min(branchRowIdx + 3, aoa.length - 1); r++) {
-          const tCells = (aoa[r] || []).map(v => String(v || '').trim().toUpperCase()).filter(Boolean);
-          if (tCells.some(c => c.includes('SUM') || c.includes('QTY') || c.includes('AMOUNT'))) {
-            typeRowIdx = r;
-            break;
-          }
-        }
-      }
-
-      const normRows = [];
-      let totalRowsFound = 0;
-      let totalAmountExcel = 0;
-      let skippedDuplicateCount = 0;
-      let layoutName = '';
-      let headerDisplayRow = 1;
-
-      if (branchRowIdx >= 0 && typeRowIdx > branchRowIdx) {
-        const branchRow = aoa[branchRowIdx] || [];
-        const typeRow = aoa[typeRowIdx] || [];
-        console.log('AI Branch Row:', branchRow);
-
-        let custCol = 0;
-        for (let c = 0; c < branchRow.length; c++) {
-          if (/compan|payer|insurer|customer/i.test(String(branchRow[c] || ''))) {
-            custCol = c;
-            break;
-          }
-        }
-
-        const maxCols = Math.max(branchRow.length, typeRow.length);
-        let lastBranch = '';
-        const sumCols = [];
-        const totalAmtCols = [];
-
-        for (let c = 0; c < maxCols; c++) {
-          if (c === custCol) continue;
-          const rawB = String(branchRow[c] || '').replace(/\s+/g, ' ').trim().toUpperCase();
-          if (rawB && !rawB.startsWith('SUM') && !rawB.startsWith('QTY')) lastBranch = rawB;
-          const rawT = String(typeRow[c] || '').replace(/\s+/g, ' ').trim().toUpperCase();
-
-          if (rawT.includes('QTY') || rawB.includes('QTY')) continue;
-
-          const isTotal = rawT.includes('TOTAL AMOUNT') || (lastBranch.includes('TOTAL') && (rawT.includes('SUM') || rawT.includes('AMOUNT') || !rawT));
-          if (isTotal) {
-            totalAmtCols.push(c);
-            continue;
-          }
-
-          if (rawT === 'SUM' || rawT.startsWith('SUM') || rawT.includes('AMOUNT')) {
-            if (lastBranch && !lastBranch.includes('TOTAL')) {
-              sumCols.push({ col: c, branch: lastBranch });
-            }
-          }
-        }
-
-        layoutName = `2-Level Merged Header (${sumCols.length} SUM cols)`;
-        headerDisplayRow = branchRowIdx + 1;
-
-        for (let r = typeRowIdx + 1; r < aoa.length; r++) {
-          const row = aoa[r] || [];
-          const rawCust = String(row[custCol] || '').replace(/\s+/g, ' ').trim();
-          if (!rawCust) continue;
-          const upCust = rawCust.toUpperCase();
-          if (upCust === 'TOTAL' || upCust.startsWith('TOTAL ') || upCust.includes('GRAND TOTAL') || upCust.includes('SUBTOTAL')) continue;
-          totalRowsFound++;
-
-          const existingCust = this.findExistingCustomer(rawCust);
-          const displayCust = existingCust ? existingCust.name : rawCust;
-
-          if (totalAmtCols.length) {
-            totalAmountExcel += totalAmtCols.reduce((s, ci) => s + this.parseMoney(row[ci]), 0);
-          }
-
-          let rowSum = 0;
-          sumCols.forEach(sc => {
-            const cleanAmt = this.parseMoney(row[sc.col]);
-            rowSum += cleanAmt;
-            if (cleanAmt <= 0) return;
-
-            const branchName = this.normalizeBranch(sc.branch, false);
-            const isDup = this.db.claims.some(c =>
-              c.customer.toLowerCase() === displayCust.toLowerCase() &&
-              c.branch.toUpperCase() === branchName.toUpperCase() &&
-              c.month === fileMonth &&
-              Number(c.year) === fileYear
-            );
-            if (isDup) skippedDuplicateCount++;
-
-            normRows.push({
-              claimNo: '',
-              customer: displayCust,
-              rawCustomer: rawCust,
-              categoryHint: isPrivateInsuranceSheet ? 'Private Insurance' : '',
-              isNewCustomer: !existingCust,
-              branch: branchName,
-              month: fileMonth,
-              year: fileYear,
-              amount: cleanAmt,
-              qty: 1,
-              isDuplicate: Boolean(isDup)
-            });
-          });
-
-          if (!totalAmtCols.length) totalAmountExcel += rowSum;
-        }
-      } else {
-        let headerRowIdx = 0;
-        for (let i = 0; i < Math.min(15, aoa.length); i++) {
-          const row = (aoa[i] || []).map(v => String(v || '').trim().toLowerCase());
-          if (row.some(c => ['customer','company','payer','insurer','scheme','name','debtor'].some(k => c.includes(k)))) {
-            headerRowIdx = i;
-            break;
-          }
-        }
-        const headers = (aoa[headerRowIdx] || []).map(v => String(v || '').trim());
-        headerDisplayRow = headerRowIdx + 1;
-        console.log('AI Branch Row:', aoa[headerRowIdx] || []);
-
-        const lower = headers.map(h => h.toLowerCase());
-        const custIdx = Math.max(0, lower.findIndex(h => ['customer','company','payer','insurer','name','debtor'].some(k => h.includes(k))));
-        const amtIdx = lower.findIndex(h => ['amount','total','sum'].some(k => h.includes(k)));
-        const brIdx = lower.findIndex(h => ['branch','facility','location'].some(k => h.includes(k)));
-        layoutName = 'Flat Header Fallback';
-
-        for (let r = headerRowIdx + 1; r < aoa.length; r++) {
-          const row = aoa[r] || [];
-          const rawCust = String(row[custIdx] || '').replace(/\s+/g, ' ').trim();
-          if (!rawCust || /^(total|grand total|subtotal)/i.test(rawCust)) continue;
-          totalRowsFound++;
-          const cleanAmt = this.parseMoney(amtIdx >= 0 ? row[amtIdx] : 0);
-          totalAmountExcel += cleanAmt;
-          if (cleanAmt <= 0) continue;
-          const branchName = this.normalizeBranch(brIdx >= 0 ? row[brIdx] : 'ASHAIMAN', false);
-          const existingCust = this.findExistingCustomer(rawCust);
-          normRows.push({
-            claimNo: '',
-            customer: existingCust ? existingCust.name : rawCust,
-            rawCustomer: rawCust,
-            categoryHint: isPrivateInsuranceSheet ? 'Private Insurance' : '',
-            isNewCustomer: !existingCust,
-            branch: branchName,
-            month: fileMonth,
-            year: fileYear,
-            amount: cleanAmt,
-            qty: 1,
-            isDuplicate: false
-          });
-        }
-      }
-
-      console.log('AI Preview Rows:', normRows);
-
+      const parsed = this.parseClaimsSummaryAOA(aoa, fileYear, fileMonth, isPrivateInsuranceSheet);
+      const normRows = parsed.normRows;
       const toAllocateRows = normRows.filter(n => !n.isDuplicate && n.amount > 0);
       const totalToAllocate = toAllocateRows.reduce((s, n) => s + n.amount, 0);
-      const diff = totalAmountExcel - totalToAllocate;
-
+      const diff = parsed.totalAmountExcel - totalToAllocate;
       this.pendingAIUpload = { normRows, fileName: file.name, sheetName };
 
       const preview = normRows.slice(0, 60).map(n => {
@@ -1074,27 +1015,23 @@ const App = {
         return `<tr><td>${this.escapeHtml(n.claimNo || 'Auto')}</td><td>${this.escapeHtml(n.customer)}</td><td>${this.escapeHtml(n.branch)}</td><td>${n.month} ${n.year}</td><td class="num">${this.fmt(n.amount)}</td><td>${pill}</td></tr>`;
       }).join('');
 
-      const debugRow = aoa[Math.max(0, branchRowIdx)] ? this.escapeHtml((aoa[branchRowIdx] || []).filter(Boolean).slice(0, 6).join(' | ')) : '';
-      const zeroWarning = !normRows.length
-        ? `<div class="alert alert-danger" style="margin-bottom:10px;">0 importable rows detected (branchRow=${branchRowIdx + 1}, typeRow=${typeRowIdx + 1}, sample=${debugRow || 'empty'}).</div>`
-        : '';
+      const zeroWarning = !normRows.length ? `<div class="alert alert-danger" style="margin-bottom:10px;">0 importable rows detected (branchRow=${parsed.branchRowIdx + 1}, typeRow=${parsed.typeRowIdx + 1}).</div>` : '';
 
       $('aiUploadPreview').innerHTML = `
         ${zeroWarning}
-        <div class="helper-text" style="margin-bottom:8px;"><strong>File:</strong> ${this.escapeHtml(file.name)} | <strong>Sheet:</strong> ${this.escapeHtml(sheetName)} | <strong>Detected:</strong> ${layoutName} (header row ${headerDisplayRow})</div>
+        <div class="helper-text" style="margin-bottom:8px;"><strong>File:</strong> ${this.escapeHtml(file.name)} | <strong>Sheet:</strong> ${this.escapeHtml(sheetName)} | <strong>Detected:</strong> ${parsed.layoutName} (header row ${parsed.headerDisplayRow})</div>
         <div class="kpi-grid" style="grid-template-columns:repeat(3,1fr);margin-bottom:10px;">
-          <div class="kpi-card"><span>Total Rows</span><strong>${totalRowsFound}</strong></div>
-          <div class="kpi-card"><span>Total Amount in Excel</span><strong>${this.fmt(totalAmountExcel)}</strong></div>
+          <div class="kpi-card"><span>Total Rows</span><strong>${parsed.totalRowsFound}</strong></div>
+          <div class="kpi-card"><span>Total Amount in Excel</span><strong>${this.fmt(parsed.totalAmountExcel)}</strong></div>
           <div class="kpi-card accent"><span>Total to Allocate</span><strong>${this.fmt(totalToAllocate)}</strong></div>
         </div>
-        ${Math.abs(diff) > 0.01 ? `<div class="alert alert-danger" style="margin-bottom:10px;">Difference ${this.fmt(Math.abs(diff))} - some rows were skipped.${skippedDuplicateCount ? ` (${skippedDuplicateCount} duplicate(s) skipped)` : ''}</div>` : ''}
+        ${Math.abs(diff) > 0.01 ? `<div class="alert alert-danger" style="margin-bottom:10px;">Difference ${this.fmt(Math.abs(diff))} - some rows were skipped.${parsed.skippedDuplicateCount ? ` (${parsed.skippedDuplicateCount} duplicate(s) skipped)` : ''}</div>` : ''}
         <label class="checkbox-inline" style="margin-bottom:8px;"><input type="checkbox" id="aiAutoCreateCust" checked /> Auto-create missing customers &amp; branches</label>
         <div class="table-wrap"><table class="table"><thead><tr><th>Claim No</th><th>Customer</th><th>Branch</th><th>Period</th><th class="num">Allocated Amount</th><th>AI Action</th></tr></thead><tbody>${preview || '<tr><td colspan="6">No valid SUM amounts found.</td></tr>'}</tbody></table></div>
         <button type="button" class="btn btn-primary" style="margin-top:12px;width:100%;" onclick="App.commitAIUpload()">Confirm &amp; Allocate All Rows</button>
       `;
     });
   },
-
   commitAIUpload() {
     if (!this.pendingAIUpload) return;
     const autoCreate = $('aiAutoCreateCust') ? $('aiAutoCreateCust').checked : true;
