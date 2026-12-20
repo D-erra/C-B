@@ -1121,6 +1121,40 @@ const App = {
     if (this.renderCustomers) this.renderCustomers();
     if (this.renderDashboard) this.renderDashboard();
   },
+  deleteClaimsByPeriod() {
+    const month = prompt('Which month to delete? Type OCT, SEP, etc.', 'OCT');
+    if (!month) return;
+    const year = prompt('Which year?', '2026');
+    if (!year) return;
+    const m = month.trim().toUpperCase();
+    const y = Number(year);
+    const toDelete = this.db.claims.filter(c => c.month === m && Number(c.year) === y);
+    if (!toDelete.length) { alert('No claims found for ' + m + ' ' + y); return; }
+    if (!confirm('Delete ' + toDelete.length + ' claims for ' + m + ' ' + y + '?')) return;
+    this.db.claims = this.db.claims.filter(c => !(c.month === m && Number(c.year) === y));
+    this.saveDB();
+    alert('Deleted ' + toDelete.length + ' claims');
+    if (this.renderClaims) this.renderClaims();
+    if (this.renderDashboard) this.renderDashboard();
+  },
+
+  editCustomerCategory() {
+    const name = prompt('Type customer name exactly as shown:');
+    if (!name) return;
+    const cust = this.db.customers.find(c => c.name.toLowerCase() === name.trim().toLowerCase());
+    if (!cust) { alert('Customer not found: ' + name); return; }
+    const newCat = prompt('New category for ' + cust.name + ' (current: ' + cust.category + ')\nType: Private Health Insurance, Corporate, NHIS', cust.category);
+    if (!newCat) return;
+    const oldCat = cust.category;
+    cust.category = newCat.trim();
+    this.db.claims.forEach(cl => {
+      if (cl.customer === cust.name && cl.category === oldCat) cl.category = cust.category;
+    });
+    this.saveDB();
+    alert('Updated ' + cust.name + ' to ' + cust.category);
+    if (this.renderCustomers) this.renderCustomers();
+    if (this.renderDashboard) this.renderDashboard();
+  },
   commitAIUpload() {
     if (!this.pendingAIUpload) return;
     const autoCreate = $('aiAutoCreateCust') ? $('aiAutoCreateCust').checked : true;
