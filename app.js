@@ -894,11 +894,24 @@ const App = {
     if (branchRowIdx >= 0 && typeRowIdx > branchRowIdx) {
       const branchRow = aoa[branchRowIdx] || [];
       const typeRow = aoa[typeRowIdx] || [];
+           // FIX: Don't trust branchRow for customer col - it is often blank / merged.
+      // Find customer col by scanning data rows: the col with real text names, not 1,2,3
       let custCol = 0;
-      for (let c = 0; c < branchRow.length; c++) {
-        if (/compan|payer|insurer|customer/i.test(String(branchRow[c] || ''))) { custCol = c; break; }
-      }
-      const maxCols = Math.max(branchRow.length, typeRow.length);
+      let bestScore = -1;
+      for (let c = 0; c < Math.max(branchRow.length, typeRow.length); c++) {
+        let score = 0;
+        for (let r = typeRowIdx + 1; r < Math.min(aoa.length, typeRowIdx + 13); r++) {
+          const v = String((aoa[r] || [])[c] || '').trim();
+          if (!v) continue;
+          if (/^(total|grand total)/i.test(v)) continue;
+          if (/^[0-9.,\- ]+$/.test(v)) continue; // S/N or amount, not a name
+          if (v.length >= 3) score += v.length;
+        }
+        // Bonus if header says Companies / Customer
+        const h = String(branchRow[c] || '') + ' ' + String(typeRow[c] || '');
+        if (/compan|payer|insurer|customer|scheme|name/i.test(h)) score += 100;
+        if (score > bestScore) { bestScore = score; custCol = c; }
+      }      const maxCols = Math.max(branchRow.length, typeRow.length);
       let lastBranch = '';
       const sumCols = [];
       let totalCol = -1;
@@ -936,7 +949,7 @@ const App = {
         totalRowsFound++;
         const existingCust = this.findExistingCustomer(rawCust);
         const displayCust = existingCust ? existingCust.name : rawCust;
-        if (totalCol >= 0) totalAmountExcel += this.parseMoney(row[totalCol]);
+        // FIX: Don't use TOTAL col - on your sheet it is QTY total (1,758). Use sum of SUMs.         // if (totalCol >= 0) totalAmountExcel += this.parseMoney(row[totalCol]);
         let rowSum = 0;
         sumCols.forEach(sc => {
           const cleanAmt = this.parseMoney(row[sc.col]);
@@ -948,7 +961,7 @@ const App = {
           if (isDup) skippedDuplicateCount++;
           normRows.push({ claimNo:'', customer: displayCust, rawCustomer: rawCust, categoryHint: isPrivateInsuranceSheet ? 'Private Insurance' : '', isNewCustomer: !existingCust, branch: branchName, month: fileMonth, year: fileYear, amount: cleanAmt, qty: qty, isDuplicate: Boolean(isDup) });
         });
-        if (totalCol < 0) totalAmountExcel += rowSum;
+        totalAmountExcel += rowSum;
       }
     } else {
       let headerRowIdx = 0;
