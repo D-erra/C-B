@@ -936,8 +936,9 @@ if (custCol === -1) custCol = 1; // most sheets: 0 = S/N, 1 = COMPANIES
 
         const maxCols = Math.max(branchRow.length, typeRow.length);
         let lastBranch = '';
-        const sumCols = [];
-        const totalAmtCols = [];
+       const sumCols = [];
+const qtyCols = []; // NEW: QTY col per branch
+const totalAmtCols = [];
 
         for (let c = 0; c < maxCols; c++) {
           if (c === custCol) continue;
@@ -945,7 +946,7 @@ if (custCol === -1) custCol = 1; // most sheets: 0 = S/N, 1 = COMPANIES
           if (rawB && !rawB.startsWith('SUM') && !rawB.startsWith('QTY')) lastBranch = rawB;
           const rawT = String(typeRow[c] || '').replace(/\s+/g, ' ').trim().toUpperCase();
 
-          if (rawT.includes('QTY') || rawB.includes('QTY')) continue;
+          if (rawT.includes('QTY') || rawB.includes('QTY')) {   if (lastBranch && !lastBranch.includes('TOTAL')) {     qtyCols.push({ col: c, branch: lastBranch });   }   continue; }
 
           const isTotal = rawT.includes('TOTAL AMOUNT') || (lastBranch.includes('TOTAL') && (rawT.includes('SUM') || rawT.includes('AMOUNT') || !rawT));
           if (isTotal) {
@@ -1003,7 +1004,7 @@ if (custCol === -1) custCol = 1; // most sheets: 0 = S/N, 1 = COMPANIES
               month: fileMonth,
               year: fileYear,
               amount: cleanAmt,
-              qty: 1,
+              qty: qtyIdx >= 0 && Number(row[qtyIdx]) > 0 ? Math.round(Number(row[qtyIdx])) : 1,
               isDuplicate: Boolean(isDup)
             });
           });
@@ -1027,6 +1028,7 @@ if (custCol === -1) custCol = 1; // most sheets: 0 = S/N, 1 = COMPANIES
         let custIdx = lower.findIndex(h => ['customer','company','payer','insurer','scheme','debtor'].some(k => h.includes(k))); if (custIdx === -1) custIdx = 1; // don't fall back to 0 = S/N column
         const amtIdx = lower.findIndex(h => ['amount','total','sum'].some(k => h.includes(k)));
         const brIdx = lower.findIndex(h => ['branch','facility','location'].some(k => h.includes(k)));
+        const qtyIdx = lower.findIndex(h => ['qty','quantity','count','nos'].some(k => h.includes(k)));
         layoutName = 'Flat Header Fallback';
 
         for (let r = headerRowIdx + 1; r < aoa.length; r++) {
@@ -1049,7 +1051,11 @@ if (custCol === -1) custCol = 1; // most sheets: 0 = S/N, 1 = COMPANIES
             month: fileMonth,
             year: fileYear,
             amount: cleanAmt,
-            qty: 1,
+            qty: (() => {
+  const q = qtyCols.find(qc => qc.branch === sc.branch);
+  const v = q ? Number(String(row[q.col] || '').replace(/,/g, '')) : 0;
+  return v > 0 ? Math.round(v) : 1;
+})(),
             isDuplicate: false
           });
         }
