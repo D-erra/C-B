@@ -1004,7 +1004,7 @@ const totalAmtCols = [];
               month: fileMonth,
               year: fileYear,
               amount: cleanAmt,
-qty: (() => { const q = qtyCols.find(c => c != null && Number(String(row[c] || '').replace(/,/g, '')) > 0); return q != null ? Math.round(Number(String(row[q] || '').replace(/,/g, ''))) : 1; })(),              isDuplicate: Boolean(isDup)
+              qty: (() => { const idx = totalAmtCols.findIndex(c => Number(String(row[c] || '').replace(/,/g, '')) === cleanAmt); const q = idx >= 0 ? qtyCols[idx] : null; return q != null && Number(String(row[q] || '').replace(/,/g, '')) > 0 ? Math.round(Number(String(row[q] || '').replace(/,/g, ''))) : 1; })(),
             });
           });
 
