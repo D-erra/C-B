@@ -1178,7 +1178,7 @@ if (custCol === -1) return this.showMissingColumn('COMPANIES');
 
         const maxCols = Math.max(branchRow.length, typeRow.length);
         let lastBranch = '';
-       const sumCols = [];
+       const sumCols = [];        const qtyCols = [];
 const totalAmtCols = [];
 
         for (let c = 0; c < maxCols; c++) {
@@ -1234,7 +1234,10 @@ const totalAmtCols = [];
               c.month === fileMonth &&
               Number(c.year) === fileYear
             );
-            if (isDup) skippedDuplicateCount++;
+                       if (isDup) skippedDuplicateCount++;
+            const qtyEntry = qtyCols.find(qc => qc.branch === sc.branch);
+            const qtyVal = qtyEntry ? this.parseMoney(row[qtyEntry.col]) : 0;
+            const finalQty = qtyVal > 0 ? Math.round(qtyVal) : 1;
 
             normRows.push({
               claimNo: '',
@@ -1246,7 +1249,7 @@ const totalAmtCols = [];
               month: fileMonth,
               year: fileYear,
               amount: cleanAmt,
-qty: 1
+        qty: finalQty
             });
           });
 
