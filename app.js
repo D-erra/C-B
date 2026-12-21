@@ -165,7 +165,7 @@ const App = {
     }
     this.db.synced = this.db.synced || {};
     this.db.uploads = this.db.uploads || [];
-    this.db.claims.forEach((c) => { c.qty = 1; });
+      if (table === 'claims') item.qty = 1;
   },
 
   saveDB() {
@@ -1370,11 +1370,11 @@ const totalAmtCols = [];
   upsertClaim(data) {
     const old = this.db.claims.find((c) => c.claimNo === data.claimNo);
     if (old) {
-      Object.assign(old, data, { qty: 1 });
+      Object.assign(old, data);
       return;
     }
     const base = { id: this.uid('cl'), type: 'OPD', diagnosis: '', items: '', date: this.today(), status: 'Submitted', errors: [], history: [] };
-    this.db.claims.unshift({ ...base, ...data, qty: 1 });
+    this.db.claims.unshift({ ...base, ...data });
   },
   commitAIUpload(confirmed = false) {
     const pending = this.pendingAIUpload;
@@ -1407,7 +1407,7 @@ const totalAmtCols = [];
       const old = this.db.claims.find((c) => !used.has(c.id) && this.sameUpload(c, n, cust.name, branch));
       if (old) {
         old.amount = n.amount;
-        old.qty = 1;
+        old.qty = n.qty;
         used.add(old.id);
         updated++;
         return;
@@ -1416,7 +1416,7 @@ const totalAmtCols = [];
       used.add(id);
       this.db.claims.unshift({
         id, claimNo: this.nextClaimNo(n.year), customer: cust.name, category: cust.category,
-        branch, month: n.month, year: Number(n.year), amount: Number(n.amount), qty: 1,
+        branch, month: n.month, year: Number(n.year), amount: Number(n.amount), qty: n.qty,
         type: 'OPD', diagnosis: '', items: '', date: this.today(), status: 'Submitted',
         errors: [], history: [note]
       });
