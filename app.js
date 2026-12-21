@@ -1005,6 +1005,8 @@ const totalAmtCols = [];
               year: fileYear,
               amount: cleanAmt,
              qty: (() => { const q = qtyCols.find(qc => qc.branch === sc.branch); const v = q ? Number(String(row[q.col] || '').replace(/,/g, '')) : 0; return v > 0 ? Math.round(v) : 1; })(),
+                    isDuplicate: Boolean(isDup)
+    });
 
           if (!totalAmtCols.length) totalAmountExcel += rowSum;
         }
