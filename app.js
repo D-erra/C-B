@@ -165,7 +165,7 @@ const App = {
     }
     this.db.synced = this.db.synced || {};
     this.db.uploads = this.db.uploads || [];
-      if (table === 'claims') item.qty = 1;
+     
   },
 
   saveDB() {
