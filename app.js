@@ -993,7 +993,7 @@ const totalAmtCols = [];
               Number(c.year) === fileYear
             );
             if (isDup) skippedDuplicateCount++;
-
+const qtyEntry = qtyCols.find(qc => qc.branch === sc.branch); const qtyVal = qtyEntry ? this.parseMoney(row[qtyEntry.col]) : 0;
             normRows.push({
               claimNo: '',
               customer: displayCust,
@@ -1004,8 +1004,8 @@ const totalAmtCols = [];
               month: fileMonth,
               year: fileYear,
               amount: cleanAmt,
-qty: (() => { const idx = totalAmtCols.findIndex(c => Number(String(row[c] || '').replace(/,/g, '')) === cleanAmt); const q = idx >= 0 ? totalAmtCols[idx] + 1 : null; return q != null && Number(String(row[q] || '').replace(/,/g, '')) > 0 ? Math.round(Number(String(row[q] || '').replace(/,/g, ''))) : 1; })(),            });
-          });
+qty: qtyVal > 0 ? Math.round(qtyVal) : 1,
+            });
 
           if (!totalAmtCols.length) totalAmountExcel += rowSum;
         }
