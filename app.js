@@ -1186,7 +1186,7 @@ const totalAmtCols = [];
           if (rawB && !rawB.startsWith('SUM') && !rawB.startsWith('QTY')) lastBranch = rawB;
           const rawT = String(typeRow[c] || '').replace(/\s+/g, ' ').trim().toUpperCase();
 
-          if (rawT.includes('QTY') || rawB.includes('QTY')) continue;
+          if (rawT.includes('QTY') || rawB.includes('QTY')) {             if (lastBranch && !lastBranch.includes('TOTAL')) qtyCols.push({ col: c, branch: lastBranch });             continue;           }
 
           const isTotal = rawT.includes('TOTAL AMOUNT') || (lastBranch.includes('TOTAL') && (rawT.includes('SUM') || rawT.includes('AMOUNT') || !rawT));
           if (isTotal) {
