@@ -811,30 +811,28 @@ const App = {
   },
 
   matchOrCreateCustomer(rawName, categoryHint, autoCreate) {
-    const clean = String(rawName || '').replace(/\s+/g, ' ').trim();
-    if (!clean) return null;
-    let cust = this.findExistingCustomer(clean);
-    if (!cust && autoCreate) {
-      const cat = this.inferCategory(clean, categoryHint);
-      cust = {
-        id: this.uid('c'),
-        name: clean,
-        category: cat,
-        contact: '',
-        phone: '',
-        email: '',
-        address: '',
-        creditDays: cat === 'NHIS' ? 60 : 30,
-        creditLimit: 100000,
-        status: 'Active',
-        exclusions: [],
-        exclusionFileName: ''
-      };
-      this.db.customers.push(cust);
-    }
-    return cust;
-  },
-
+  const clean = String(rawName || '').replace(/\s+/g, ' ').trim();
+  // REJECT numeric-only / serial-number "customers": 1, 2, 01, 1.0, S/N, TOTAL
+  if (!clean) return null;
+  if (/^\d+(\.\d+)?$/.test(clean)) return null;
+  if (/^(s\/n|sn|no\.?|#|total|grand total|subtotal)$/i.test(clean)) return null;
+  if (clean.length <= 1) return null;
+  let cust = this.findExistingCustomer(clean);
+  if (!cust && autoCreate) {
+    const cat = this.inferCategory(clean, categoryHint);
+    cust = {
+      id: this.uid('c'),
+      name: clean,
+      category: cat,
+      contact: '', phone: '', email: '', address: '',
+      creditDays: cat === 'NHIS' ? 60 : 30,
+      creditLimit: 100000, status: 'Active',
+      exclusions: [], exclusionFileName: ''
+    };
+    this.db.customers.push(cust);
+  }
+  return cust;
+},
   openAIUploadModal() {
     this.openModal('AI-Assisted Claims Upload', `
       <div id="aiDropZone" style="border:2px dashed #0F3D2E;border-radius:12px;padding:28px;text-align:center;background:#F3F7F5;cursor:pointer;transition:background .15s;">
@@ -929,13 +927,12 @@ const App = {
         const typeRow = aoa[typeRowIdx] || [];
         console.log('AI Branch Row:', branchRow);
 
-        let custCol = 0;
-        for (let c = 0; c < branchRow.length; c++) {
-          if (/compan|payer|insurer|customer/i.test(String(branchRow[c] || ''))) {
-            custCol = c;
-            break;
-          }
-        }
+        let custCol = -1;
+for (let c = 0; c < branchRow.length; c++) {
+  const h = String(branchRow[c] || '') + ' ' + String((aoa[typeRowIdx] || [])[c] || '');
+  if (/compan|payer|insurer|customer|scheme|debtor/i.test(h)) { custCol = c; break; }
+}
+if (custCol === -1) custCol = 1; // most sheets: 0 = S/N, 1 = COMPANIES
 
         const maxCols = Math.max(branchRow.length, typeRow.length);
         let lastBranch = '';
@@ -1027,7 +1024,7 @@ const App = {
         console.log('AI Branch Row:', aoa[headerRowIdx] || []);
 
         const lower = headers.map(h => h.toLowerCase());
-        const custIdx = Math.max(0, lower.findIndex(h => ['customer','company','payer','insurer','name','debtor'].some(k => h.includes(k))));
+        let custIdx = lower.findIndex(h => ['customer','company','payer','insurer','scheme','debtor'].some(k => h.includes(k))); if (custIdx === -1) custIdx = 1; // don't fall back to 0 = S/N column
         const amtIdx = lower.findIndex(h => ['amount','total','sum'].some(k => h.includes(k)));
         const brIdx = lower.findIndex(h => ['branch','facility','location'].some(k => h.includes(k)));
         layoutName = 'Flat Header Fallback';
