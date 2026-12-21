@@ -29,7 +29,7 @@
     performance: '<svg class="ico-svg" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20V10M18 20V4M6 20v-6"/></svg>',
     vault: '<svg class="ico-svg" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="2"/><circle cx="12" cy="12" r="3"/></svg>',
     users: '<svg class="ico-svg" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87"/></svg>',
-    settings: '<svg class="ico-svg" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>',
+    settings: '<svg class="ico-svg" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>',
     download: '<svg class="ico-svg" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12m0 0l-4-4m4 4l4-4M5 21h14"/></svg>',
     bell: '<svg class="ico-svg" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 8a6 6 0 0 0-12 0c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.73 21a2 2 0 0 1-3.46 0"/></svg>'
   };
@@ -38,6 +38,7 @@
   const App = Object.assign(baseApp, {
     db: baseApp.db || null,
     user: baseApp.user || null,
+    currentPage: baseApp.currentPage || 'dashboard',
     vetResults: baseApp.vetResults || [],
     charts: baseApp.charts || {},
     pendingAIUpload: baseApp.pendingAIUpload || null,
@@ -81,7 +82,7 @@
       if ($('currentUserRole') && this.user) $('currentUserRole').textContent = this.user.role || 'User';
       this.updateSupabaseStatus();
       this.refreshCurrentPage();
-      if (typeof this.navigate === 'function') this.navigate('dashboard');
+      this.navigate(this.currentPage || 'dashboard');
     },
 
     closeModal() {
@@ -277,6 +278,119 @@
       });
     },
 
+    async pullLiveTables() {
+      if (!this.sbReady()) return this.toast('Connect & sign in to Supabase first.', true);
+      try {
+        const [custR, clmR, colR, adjR] = await Promise.all([
+          fetch(this.sbUrl('customers', 'select=*'), { headers: this.sbHeaders() }),
+          fetch(this.sbUrl('claims', 'select=*'), { headers: this.sbHeaders() }),
+          fetch(this.sbUrl('collections', 'select=*'), { headers: this.sbHeaders() }),
+          fetch(this.sbUrl('adjustments', 'select=*'), { headers: this.sbHeaders() })
+        ]);
+        if (!custR.ok || !clmR.ok || !colR.ok || !adjR.ok) throw new Error('Supabase read failed. Check RLS policies.');
+        const [custRows, clmRows, colRows, adjRows] = await Promise.all([custR.json(), clmR.json(), colR.json(), adjR.json()]);
+        this.db.customers = custRows.map(r => r.data || ({ id: r.id, name: r.name, category: r.category, contact: r.contact, phone: r.phone, email: r.email, address: r.address, creditDays: Number(r.credit_days ?? 30), creditLimit: Number(r.credit_limit ?? 50000), status: r.status || 'Active', exclusions: [], exclusionFileName: '' }));
+        this.db.claims = clmRows.map(r => r.data || ({ id: r.id, claimNo: r.claim_no, customer: r.customer, category: r.category, branch: r.branch, month: r.month, year: Number(r.year), amount: Number(r.amount), qty: Number(r.qty), type: r.claim_type, diagnosis: r.diagnosis, items: r.items, date: r.date_submitted, status: r.status, errors: r.errors || [], history: r.history || [] }));
+        this.db.collections = colRows.map(r => r.data || ({ id: r.id, receiptNo: r.receipt_no, customer: r.customer, branch: r.branch, month: r.month, year: Number(r.year), amount: Number(r.amount), method: r.method, ref: r.reference, date: r.date_received, receivedBy: r.received_by, notes: r.notes, allocations: r.allocations || [], balanceAfter: Number(r.balance_after) }));
+        this.db.adjustments = adjRows.map(r => r.data || ({ id: r.id, customer: r.customer, type: r.adj_type, date: r.adj_date, amount: Number(r.amount), reason: r.reason, ref: r.reference, approvedBy: r.approved_by, notes: r.notes }));
+        this.saveDB();
+        this.refreshCurrentPage();
+        this.toast('Pulled live Supabase data.');
+      } catch (e) {
+        this.toast(e.message, true);
+      }
+    },
+
+    navigate(page = 'dashboard') {
+      const target = String(page || 'dashboard');
+      this.currentPage = target;
+
+      // Highlight active sidebar link
+      document.querySelectorAll('.nav-link').forEach((link) => {
+        link.classList.toggle('active', link.dataset.page === target);
+      });
+
+      // Update header title if present
+      const activeLink = document.querySelector(`.nav-link[data-page="${target}"]`);
+      const titleEl = $('pageTitle') || document.querySelector('.topbar h1, .page-title');
+      if (titleEl && activeLink) {
+        titleEl.textContent = activeLink.textContent.trim();
+      }
+
+      // Show matching section/view, hide others
+      const pages = document.querySelectorAll('[data-page-view], .page-section, section[id^="page-"]');
+      if (pages.length) {
+        let matched = false;
+        pages.forEach((sec) => {
+          const idMatch = sec.id === `page-${target}` || sec.id === target;
+          const attrMatch = sec.dataset.pageView === target;
+          const show = idMatch || attrMatch;
+          sec.classList.toggle('hidden', !show);
+          sec.classList.toggle('active', show);
+          if (show) matched = true;
+        });
+        if (!matched && pages[0]) {
+          pages[0].classList.remove('hidden');
+          pages[0].classList.add('active');
+        }
+      }
+
+      // Call page-specific renderer if present
+      const map = {
+        dashboard: 'renderDashboard',
+        claims: 'renderClaims',
+        collections: 'renderCollections',
+        vet: 'renderVet',
+        ai: 'renderAI',
+        adjudication: 'renderAdjudication',
+        reports: 'renderReports',
+        demand: 'renderDemand',
+        adjustments: 'renderAdjustments',
+        reminders: 'renderReminders',
+        performance: 'renderPerformance',
+        vault: 'renderVault',
+        users: 'renderUsers',
+        settings: 'renderSettings'
+      };
+      const fnName = map[target];
+      if (fnName && typeof this[fnName] === 'function') {
+        this[fnName]();
+      } else if (target === 'dashboard') {
+        this.renderDashboardFallback();
+      }
+    },
+
+    renderDashboardFallback() {
+      const claims = this.db?.claims || [];
+      const colls = this.db?.collections || [];
+      const adjs = this.db?.adjustments || [];
+
+      const totalClaims = claims.reduce((s, c) => s + Number(c.amount || 0), 0);
+      const totalCollected = colls.reduce((s, c) => s + Number(c.amount || 0), 0);
+      const totalAdj = adjs.reduce((s, a) => s + Number(a.amount || 0), 0);
+      const balance = Math.max(0, totalClaims - totalCollected - totalAdj);
+      const rate = totalClaims > 0 ? (totalCollected / totalClaims) * 100 : 0;
+      const vetFlags = claims.filter((c) => (c.errors || []).length > 0 || c.status === 'Queried').length;
+
+      const kpiCards = [...document.querySelectorAll('.kpi-card .kpi-value, .stat-card .stat-value, [data-kpi]')];
+      const vals = [
+        this.fmt(totalClaims),
+        this.fmt(totalCollected),
+        this.fmt(balance),
+        `${rate.toFixed(1)}%`,
+        String(claims.length),
+        this.fmt(totalAdj),
+        this.fmt(0),
+        this.fmt(0),
+        String(vetFlags)
+      ];
+      kpiCards.forEach((el, i) => {
+        if (vals[i] !== undefined && (!el.textContent.trim() || el.textContent.includes('0.00') || el.textContent.trim() === '0')) {
+          el.textContent = vals[i];
+        }
+      });
+    },
+
     populateDropdowns() {
       const categories = [...CATEGORIES].sort();
       const branches = Array.isArray(this.db?.branches) ? [...this.db.branches].sort() : [];
@@ -305,6 +419,7 @@
         this.populateDropdowns();
         this.updateVetCustomerInfo();
         if (typeof this.renderDashboard === 'function') this.renderDashboard();
+        else this.renderDashboardFallback();
         if (typeof this.renderClaims === 'function') this.renderClaims();
         if (typeof this.renderCollections === 'function') this.renderCollections();
         if (typeof this.renderSOA === 'function') this.renderSOA();
@@ -371,9 +486,18 @@
 
       $('logoutBtn')?.addEventListener('click', () => { sessionStorage.removeItem('derra_session_user'); location.reload(); });
       document.querySelectorAll('.nav-group-btn').forEach(btn => btn.addEventListener('click', () => $(btn.dataset.group)?.classList.toggle('open')));
-      document.querySelectorAll('.nav-link').forEach(a => a.addEventListener('click', (e) => { e.preventDefault(); this.navigate?.(a.dataset.page); $('sidebar')?.classList.remove('open'); }));
+      document.querySelectorAll('.nav-link').forEach(a => a.addEventListener('click', (e) => { e.preventDefault(); this.navigate(a.dataset.page); $('sidebar')?.classList.remove('open'); }));
       $('menuToggleBtn')?.addEventListener('click', () => $('sidebar')?.classList.toggle('open'));
       $('sidebarCloseBtn')?.addEventListener('click', () => $('sidebar')?.classList.remove('open'));
+
+      document.querySelector('[data-action="sync"], #syncBtn, .sync-btn')?.addEventListener('click', async () => {
+        if (this.sbReady()) {
+          await this.pullLiveTables();
+        } else {
+          this.toast('Offline mode: sign in to Supabase in Settings to sync cloud data.');
+        }
+        this.refreshCurrentPage();
+      });
 
       document.querySelectorAll('.tabs .tab-btn').forEach(btn => {
         btn.addEventListener('click', () => {
