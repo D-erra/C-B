@@ -168,7 +168,7 @@
             <div id="globalSearchResults" class="search-dropdown hidden"></div>
           </div>
 
-          <button id="sbQuickPullBtn" type="button" class="btn btn-outline btn-sm desktop-only" onclick="App.pullLiveTables()" title="Pull latest from Supabase">
+          <button id="sbQuickPullBtn" type="button" class="btn btn-outline btn-sm desktop-only" onclick="App.pullLives()" title="Pull latest from Supabase">
             <span data-ico="download"></span> Sync
           </button>
 
@@ -246,20 +246,20 @@
           <div class="grid-2">
             <div class="card">
               <h3>Recent Claims</h3>
-              <div class="table-wrap">
-                <table class="table" id="dashRecentClaimsTable">
+              <div class="-wrap">
+                < class="" id="dashRecentClaims">
                   <thead><tr><th>Claim No</th><th>Customer</th><th>Branch</th><th>Month</th><th>Amount</th><th>Status</th></tr></thead>
                   <tbody></tbody>
-                </table>
+                </>
               </div>
             </div>
             <div class="card">
               <h3>Overdue Accounts</h3>
-              <div class="table-wrap">
-                <table class="table" id="dashOverdueTable">
+              <div class="-wrap">
+                < class="" id="dashOverdue">
                   <thead><tr><th>Customer</th><th>Category</th><th>Balance</th><th>Days</th><th>Action</th></tr></thead>
                   <tbody></tbody>
-                </table>
+                </>
               </div>
             </div>
           </div>
@@ -276,7 +276,7 @@
             </div>
             <div class="btn-row">
               <button type="button" class="btn btn-outline" onclick="App.exportClaimsExcel()">Export Excel</button>
-              <button type="button" class="btn btn-outline" onclick="App.printElement('claimsMatrixTable', 'Claims Matrix')">Print Matrix</button>
+              <button type="button" class="btn btn-outline" onclick="App.printElement('claimsMatrix', 'Claims Matrix')">Print Matrix</button>
             </div>
           </div>
 
@@ -311,7 +311,7 @@
 
           <div class="card">
             <h3>Claims Matrix by Branch (SUM &amp; QTY)</h3>
-            <div class="table-wrap"><table class="table" id="claimsMatrixTable"></table></div>
+            <div class="-wrap"><table class="table" id="claimsMatrixTable"></table></div>
           </div>
 
           <div class="card">
@@ -770,8 +770,8 @@
           <div id="tab-customers" class="tab-panel card">
             <h3>Customers &amp; Exclusion Rules</h3>
             <div class="table-wrap">
-              <table class="table" id="settingsCustomersTable">
-                <thead><tr><th>Customer</th><th>Category</th><th>Credit Days</th><th>Exclusions File</th><th>Upload</th></tr></thead>
+              <table class="table" id="customersTable">
+                <thead><tr><th>Customer</th><th>Category</th><th>Credit Days</th><th>Exclusions File</th><th>Upload</th><th>Actions</th></tr></thead>
                 <tbody></tbody>
               </table>
             </div>
