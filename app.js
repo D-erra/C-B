@@ -1004,10 +1004,7 @@ const totalAmtCols = [];
               month: fileMonth,
               year: fileYear,
               amount: cleanAmt,
-              qty: qtyIdx >= 0 && Number(String(row[qtyIdx] || '').replace(/,/g, '')) > 0 ? Math.round(Number(String(row[qtyIdx] || '').replace(/,/g, ''))) : 1,
-              isDuplicate: Boolean(isDup)
-            });
-          });
+             qty: (() => { const q = qtyCols.find(qc => qc.branch === sc.branch); const v = q ? Number(String(row[q.col] || '').replace(/,/g, '')) : 0; return v > 0 ? Math.round(v) : 1; })(),
 
           if (!totalAmtCols.length) totalAmountExcel += rowSum;
         }
@@ -1051,11 +1048,7 @@ const totalAmtCols = [];
             month: fileMonth,
             year: fileYear,
             amount: cleanAmt,
-            qty: (() => {
-  const q = qtyCols.find(qc => qc.branch === sc.branch);
-  const v = q ? Number(String(row[q.col] || '').replace(/,/g, '')) : 0;
-  return v > 0 ? Math.round(v) : 1;
-})(),
+        qty: qtyIdx >= 0 && Number(String(row[qtyIdx] || '').replace(/,/g, '')) > 0 ? Math.round(Number(String(row[qtyIdx] || '').replace(/,/g, ''))) : 1,
             isDuplicate: false
           });
         }
@@ -1381,7 +1374,7 @@ const totalAmtCols = [];
     if ($('sbKey')) $('sbKey').value = this.db.supabase.key || '';
     if ($('sbEmail')) $('sbEmail').value = this.db.supabase.authEmail || '';
     this.applyBranding(); this.updateSupabaseStatus();
-    document.querySelector('#customersTable tbody').innerHTML = this.db.customers.map(cu => `<tr><td>${this.escapeHtml(cu.name)}</td><td>${cu.category}</td><td>${cu.creditDays}d</td><td>${(cu.exclusions||[]).length} rules</td><td><label class="btn btn-outline btn-sm">Upload File<input type="file" accept=".xlsx,.xls,.csv,.txt" hidden onchange="App.parseExclusionFile(this.files[0], '${cu.id}')" /></label><span class="helper-text" style="display:inline;margin-left:4px;">${cu.exclusionFileName||''}</span></td><td><button class="btn btn-sm" onclick="App.editCustomer('${cu.id}')">Edit</button> <button class="btn btn-sm btn-primary" onclick="App.openAdjustmentModal('${cu.id}')">Adjustment</button> <button class="btn btn-danger btn-sm" onclick="App.deleteCustomer('${cu.id}')">Del</button></td></tr>`).join('');
+    (document.querySelector('#customersTable tbody') || document.querySelector('#settingsCustomersTable tbody'))?.innerHTML = this.db.customers.map(cu => `<tr><td>${this.escapeHtml(cu.name)}</td><td>${cu.category}</td><td>${cu.creditDays}d</td><td>${(cu.exclusions||[]).length} rules</td><td><label class="btn btn-outline btn-sm">Upload File<input type="file" accept=".xlsx,.xls,.csv,.txt" hidden onchange="App.parseExclusionFile(this.files[0], '${cu.id}')" /></label><span class="helper-text" style="display:inline;margin-left:4px;">${cu.exclusionFileName||''}</span></td><td><button class="btn btn-sm" onclick="App.editCustomer('${cu.id}')">Edit</button> <button class="btn btn-sm btn-primary" onclick="App.openAdjustmentModal('${cu.id}')">Adjustment</button> <button class="btn btn-danger btn-sm" onclick="App.deleteCustomer('${cu.id}')">Del</button></td></tr>`).join('');
     document.querySelector('#branchesTable tbody').innerHTML = this.db.branches.map((b,i)=>`<tr><td>${b}</td><td><button class="btn btn-danger btn-sm" onclick="App.deleteBranch(${i})">Del</button></td></tr>`).join('');
     $('exclusionsList').innerHTML = this.db.exclusions.map((ex,i)=>`<span class="chip">${ex} <button onclick="App.removeExclusion(${i})">&times;</button></span>`).join('');
     document.querySelector('#tariffTable tbody').innerHTML = this.db.tariff.map(t=>`<tr><td>${t.item}</td><td class="num">${this.fmt(t.price)}</td><td>${t.category}</td><td><button class="btn btn-danger btn-sm" onclick="App.deleteTariff('${t.id}')">Del</button></td></tr>`).join('');
