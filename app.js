@@ -175,6 +175,7 @@ const App = {
       if (typeof this.renderSOA === 'function') this.renderSOA();
     } catch(e) { console.log('refreshCurrentPage', e); }
   },
+    parseMoney(v) {
     if (v == null || v === '') return 0;
     let s = String(v).trim();
     let neg = false;
