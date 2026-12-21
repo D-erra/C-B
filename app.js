@@ -2,6 +2,10 @@
 const SUPABASE_URL = "https://njhyysgrahckvnvnkbtc.supabase.co";
 const SUPABASE_KEY = "sb_publishable_YyDFnoXZun2EsrZ0iA0QkQ_ZALUmaM2";
 const supabaseClient = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
+// --- helpers that were deleted, put them back ---
+const $ = (id) => document.getElementById(id);
+const MONTHS = ['JAN','FEB','MAR','APR','MAY','JUN','JUL','AUG','SEP','OCT','NOV','DEC'];
+const fmtNum = (n) => Number(n || 0).toLocaleString('en-US', {minimumFractionDigits: 2, maximumFractionDigits: 2});
 
 const SVG_ICONS = {
   dashboard: '<svg class="ico-svg" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="7" height="9" rx="1"/><rect x="14" y="3" width="7" height="5" rx="1"/><rect x="14" y="12" width="7" height="9" rx="1"/><rect x="3" y="16" width="7" height="5" rx="1"/></svg>',
