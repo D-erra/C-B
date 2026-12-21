@@ -30,9 +30,11 @@ const App = {
   pendingAIUpload: null,
   modalPrintPayloads: {},
 
-  init() {
+    async init() {
     this.injectIcons();
     this.loadDB();
+    await this.loadFromCloud();
+    this.refreshCurrentPage();
     this.applyBranding();
     this.bindEvents();
     $('modalCloseBtn')?.addEventListener('click', () => this.closeModal());
@@ -128,44 +130,51 @@ const App = {
 
   loadDB() {
     try {
-       async loadFromCloud() {
+      const saved = localStorage.getItem('derra_db_backup');
+      if (saved) { this.db = JSON.parse(saved); return; }
+    } catch(e) {}
+    this.db = this.defaultDB();
+  },
+
+  async loadFromCloud() {
     try {
-      const [cust, claims, colls, sett] = await Promise.all([
-        supabaseClient.from('customers').select('data'),
-        supabaseClient.from('claims').select('data'),
-        supabaseClient.from('collections').select('data'),
-        supabaseClient.from('settings').select('data')
-      ]);
-      this.db = {
-        customers: (cust.data || []).map(r => r.data),
-        claims: (claims.data || []).map(r => r.data),
-        collections: (colls.data || []).map(r => r.data),
-        settings: (sett.data && sett.data[0]) ? sett.data[0].data : {}
-      };
-      // Keep a local backup too, so app works offline
-      localStorage.setItem('derra_db_backup', JSON.stringify(this.db));
-      console.log('Loaded from Supabase:', this.db.claims.length, 'claims');
-    } catch (e) {
-      console.log('Cloud load failed, using local backup', e);
-      const local = localStorage.getItem('derra_db_backup');
-      if (local) this.db = JSON.parse(local);
-    }
-  }
+      const cust = await supabaseClient.from('customers').select('data');
+      const claims = await supabaseClient.from('claims').select('data');
+      const colls = await supabaseClient.from('collections').select('data');
+      const hasCloud = (claims.data || []).length || (cust.data || []).length || (colls.data || []).length;
+      if (hasCloud) {
+        this.db.customers = (cust.data || []).map(r => r.data);
+        this.db.claims = (claims.data || []).map(r => r.data);
+        this.db.collections = (colls.data || []).map(r => r.data);
+        localStorage.setItem('derra_db_backup', JSON.stringify(this.db));
+        console.log('Loaded from Supabase:', this.db.claims.length, 'claims');
+        return true;
+      }
+      return false;
+    } catch(e) { console.log('Cloud load failed', e); return false; }
+  },
 
   async saveToCloud(table, item) {
-    // item must have an id - if not, create one
     if (!item.id) item.id = 'id_' + Date.now() + '_' + Math.random().toString(36).slice(2,7);
-    const { error } = await supabaseClient.from(table).upsert({ id: item.id, data: item });
-    if (error) console.log('Save failed:', table, error.message);
-    // Also save local backup
-    localStorage.setItem('derra_db_backup', JSON.stringify(this.db));
-  }
+    const res = await supabaseClient.from(table).upsert({ id: item.id, data: item });
+    if (res.error) console.log('Save failed:', table, res.error.message);
+  },
 
   async deleteFromCloud(table, id) {
     await supabaseClient.from(table).delete().eq('id', id);
     localStorage.setItem('derra_db_backup', JSON.stringify(this.db));
-  }
-  parseMoney(v) {
+  },
+
+  refreshCurrentPage() {
+    try {
+      this.applyBranding();
+      this.populateDropdowns();
+      if (typeof this.renderDashboard === 'function') this.renderDashboard();
+      if (typeof this.renderClaims === 'function') this.renderClaims();
+      if (typeof this.renderCollections === 'function') this.renderCollections();
+      if (typeof this.renderSOA === 'function') this.renderSOA();
+    } catch(e) { console.log('refreshCurrentPage', e); }
+  },
     if (v == null || v === '') return 0;
     let s = String(v).trim();
     let neg = false;
@@ -1679,19 +1688,15 @@ const App = {
 };
 
 window.addEventListener('DOMContentLoaded', () => App.init());
-// Auto-refresh when user returns to app
 document.addEventListener('visibilitychange', async () => {
-  if (!document.hidden) {
-    console.log('App visible again - reloading from Supabase');
-    await app.loadFromCloud();
-    if (app.renderAll) app.renderAll();
+  if (!document.hidden && App.db) {
+    const changed = await App.loadFromCloud();
+    if (changed) App.refreshCurrentPage();
   }
 });
-
-// Also refresh every 30 seconds if app is open
 setInterval(async () => {
-  if (!document.hidden) {
-    await app.loadFromCloud();
-    if (app.renderAll) app.renderAll();
+  if (!document.hidden && App.db) {
+    const changed = await App.loadFromCloud();
+    if (changed) App.refreshCurrentPage();
   }
 }, 30000);
