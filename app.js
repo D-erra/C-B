@@ -1004,7 +1004,7 @@ const totalAmtCols = [];
               month: fileMonth,
               year: fileYear,
               amount: cleanAmt,
-              qty: (() => {   const q = qtyCols.find(qc => qc.branch === sc.branch);   const v = q ? Number(String(row[q.col] || '').replace(/,/g, '')) : 0;   return v > 0 ? Math.round(v) : 1; })(),
+              qty: qtyIdx >= 0 && Number(String(row[qtyIdx] || '').replace(/,/g, '')) > 0 ? Math.round(Number(String(row[qtyIdx] || '').replace(/,/g, ''))) : 1,
               isDuplicate: Boolean(isDup)
             });
           });
@@ -1381,80 +1381,7 @@ const totalAmtCols = [];
     if ($('sbKey')) $('sbKey').value = this.db.supabase.key || '';
     if ($('sbEmail')) $('sbEmail').value = this.db.supabase.authEmail || '';
     this.applyBranding(); this.updateSupabaseStatus();
-    document.querySelector('#customersTable tbody').innerHTML = this.db.customers.map(cu => `<tr><td>${this.escapeHtml(cu.name)}</td><td>${cu.category}</td><td>${cu.creditDays}d</td><td>${(cu.exclusions||[]).length} rules</td><td>
-  <button class="btn btn-sm" onclick="App.editCustomer('${cu.id}')">Edit</button>
-  <button class="btn btn-sm btn-primary" onclick="App.openAdjustmentModal('${this.escapeHtml(cu.name)}')">Adjustment</button>
-  <button class="btn btn-sm btn-danger" onclick="App.deleteCustomer('${cu.id}')">Del</button>
-</td><label class="btn btn-outline btn-sm">Upload File<input type="file" accept=".xlsx,.xls,.csv,.txt" hidden onchange="App.parseExclusionFile(this.files[0], '${cu.id}')" /></label><span class="helper-text" style="display:inline;margin-left:4px;">${cu.exclusionFileName||''}</span></td><td><button class="btn btn-danger btn-sm" onclick="App.deleteCustomer('${cu.id}')">Del</button></td></tr>`).join('');
-    editCustomer(id) {
-  const cu = this.db.customers.find(c => c.id === id);
-  if (!cu) return;
-  this.openModal('Edit Customer', `
-    <div class="form-grid">
-      <div class="form-group"><label>Full Name *</label><input id="ecN" value="${this.escapeHtml(cu.name)}" /></div>
-      <div class="form-group"><label>Category</label><select id="ecC"><option ${cu.category==='NHIS'?'selected':''}>NHIS</option><option ${cu.category==='Private Insurance'?'selected':''}>Private Insurance</option><option ${cu.category==='Corporate'?'selected':''}>Corporate</option><option ${cu.category==='Cash'?'selected':''}>Cash</option></select></div>
-      <div class="form-group"><label>Contact Person</label><input id="ecContact" value="${this.escapeHtml(cu.contact||'')}" /></div>
-      <div class="form-group"><label>Phone *</label><input id="ecPhone" value="${this.escapeHtml(cu.phone||'')}" /></div>
-      <div class="form-group"><label>Email</label><input id="ecEmail" value="${this.escapeHtml(cu.email||'')}" /></div>
-      <div class="form-group"><label>Address</label><input id="ecAddress" value="${this.escapeHtml(cu.address||'')}" /></div>
-      <div class="form-group"><label>Credit Days</label><input type="number" id="ecD" value="${cu.creditDays||30}" /></div>
-      <div class="form-group"><label>Credit Limit</label><input type="number" id="ecL" value="${cu.creditLimit||50000}" /></div>
-      <div class="span-2"><button type="button" class="btn btn-primary" id="ecSaveBtn" style="width:100%">Save Changes</button></div>
-    </div>`);
-  $('ecSaveBtn')?.addEventListener('click', () => {
-    const newName = ($('ecN').value || '').trim();
-    if (!newName) return this.toast('Please enter customer name.', true);
-    const oldName = cu.name;
-    // If name changed, rename it on all claims / collections / adjustments too
-    if (newName !== oldName) {
-      this.db.claims.forEach(c => { if (c.customer === oldName) c.customer = newName; });
-      this.db.collections.forEach(c => { if (c.customer === oldName) c.customer = newName; });
-      this.db.adjustments.forEach(a => { if (a.customer === oldName) a.customer = newName; });
-    }
-    Object.assign(cu, {
-      name: newName, category: $('ecC').value,
-      contact: $('ecContact').value.trim(), phone: $('ecPhone').value.trim(),
-      email: $('ecEmail').value.trim(), address: $('ecAddress').value.trim(),
-      creditDays: Number($('ecD').value || 30), creditLimit: Number($('ecL').value || 50000)
-    });
-    this.saveDB(); this.populateDropdowns(); this.closeModal(); this.renderSettings(); this.renderClaims(); this.renderReceivables();
-    this.toast('Customer updated: ' + newName);
-  });
-},
-
-openAdjustmentModal(customerName) {
-  this.openModal('Adjustment — ' + customerName, `
-    <div class="form-grid">
-      <div class="form-group"><label>Customer</label><input value="${this.escapeHtml(customerName)}" disabled /></div>
-      <div class="form-group"><label>Type</label><select id="adjType"><option value="Deduction">Deduction — reduces balance (write-off / discount)</option><option value="Addition">Addition — increases balance (under-billed / correction)</option></select></div>
-      <div class="form-group"><label>Amount (GHS) *</label><input type="number" id="adjAmt" placeholder="0.00" /></div>
-      <div class="form-group"><label>Date</label><input type="date" id="adjDate" value="${this.today()}" /></div>
-      <div class="form-group span-2"><label>Reason *</label><input id="adjReason" placeholder="e.g. Write-off for Jan claims, discount agreed" /></div>
-      <div class="form-group"><label>Month</label><select id="adjMonth">${MONTHS.map(m=>`<option>${m}</option>`).join('')}</select></div>
-      <div class="form-group"><label>Year</label><input type="number" id="adjYear" value="${new Date().getFullYear()}" /></div>
-      <div class="span-2"><button type="button" class="btn btn-primary" id="adjSaveBtn" style="width:100%">Save Adjustment</button></div>
-    </div>
-    <p class="helper-text" style="margin-top:8px;">Current balance: ${this.fmt(this.customerBalance(customerName))}</p>`);
-  $('adjSaveBtn')?.addEventListener('click', () => {
-    const amt = Number($('adjAmt').value || 0);
-    const reason = ($('adjReason').value || '').trim();
-    if (!amt || amt <= 0) return this.toast('Enter an amount greater than 0.', true);
-    if (!reason) return this.toast('Enter a reason for the audit trail.', true);
-    const type = $('adjType').value;
-    // customerBalance() does Claims - Collections - Adjustments,
-    // so a Deduction is +amount, an Addition is -amount
-    this.db.adjustments.push({
-      id: this.uid('ad'), customer: customerName,
-      month: $('adjMonth').value, year: Number($('adjYear').value),
-      amount: type === 'Deduction' ? amt : -amt,
-      date: $('adjDate').value, reason: `[${type}] ${reason}`,
-      createdBy: this.user?.name || 'Admin'
-    });
-    this.saveDB(); this.closeModal(); this.renderReceivables(); this.renderDashboard();
-    try { this.renderSettings(); } catch(e) {}
-    this.toast(`Adjustment saved. New balance: ${this.fmt(this.customerBalance(customerName))}`);
-  });
-},
+    document.querySelector('#customersTable tbody').innerHTML = this.db.customers.map(cu => `<tr><td>${this.escapeHtml(cu.name)}</td><td>${cu.category}</td><td>${cu.creditDays}d</td><td>${(cu.exclusions||[]).length} rules</td><td><label class="btn btn-outline btn-sm">Upload File<input type="file" accept=".xlsx,.xls,.csv,.txt" hidden onchange="App.parseExclusionFile(this.files[0], '${cu.id}')" /></label><span class="helper-text" style="display:inline;margin-left:4px;">${cu.exclusionFileName||''}</span></td><td><button class="btn btn-sm" onclick="App.editCustomer('${cu.id}')">Edit</button> <button class="btn btn-sm btn-primary" onclick="App.openAdjustmentModal('${cu.id}')">Adjustment</button> <button class="btn btn-danger btn-sm" onclick="App.deleteCustomer('${cu.id}')">Del</button></td></tr>`).join('');
     document.querySelector('#branchesTable tbody').innerHTML = this.db.branches.map((b,i)=>`<tr><td>${b}</td><td><button class="btn btn-danger btn-sm" onclick="App.deleteBranch(${i})">Del</button></td></tr>`).join('');
     $('exclusionsList').innerHTML = this.db.exclusions.map((ex,i)=>`<span class="chip">${ex} <button onclick="App.removeExclusion(${i})">&times;</button></span>`).join('');
     document.querySelector('#tariffTable tbody').innerHTML = this.db.tariff.map(t=>`<tr><td>${t.item}</td><td class="num">${this.fmt(t.price)}</td><td>${t.category}</td><td><button class="btn btn-danger btn-sm" onclick="App.deleteTariff('${t.id}')">Del</button></td></tr>`).join('');
@@ -1492,6 +1419,44 @@ openAdjustmentModal(customerName) {
     });
   },
   deleteCustomer(id) { this.db.customers = this.db.customers.filter(x=>x.id!==id); this.saveDB(); this.populateDropdowns(); this.renderSettings(); },
+  editCustomer(id) {
+  const cu = this.db.customers.find(c => c.id === id);
+  if (!cu) return;
+  this.openModal('Edit Customer', '<div class="form-grid"><div class="form-group"><label>Full Name *</label><input id="ecN" value="' + this.escapeHtml(cu.name) + '" /></div><div class="form-group"><label>Category</label><select id="ecC"><option' + (cu.category==='NHIS'?' selected':'') + '>NHIS</option><option' + (cu.category==='Private Insurance'?' selected':'') + '>Private Insurance</option><option' + (cu.category==='Corporate'?' selected':'') + '>Corporate</option><option' + (cu.category==='Cash'?' selected':'') + '>Cash</option></select></div><div class="form-group"><label>Contact Person</label><input id="ecContact" value="' + this.escapeHtml(cu.contact||'') + '" /></div><div class="form-group"><label>Phone *</label><input id="ecPhone" value="' + this.escapeHtml(cu.phone||'') + '" /></div><div class="form-group"><label>Email</label><input id="ecEmail" value="' + this.escapeHtml(cu.email||'') + '" /></div><div class="form-group"><label>Address</label><input id="ecAddress" value="' + this.escapeHtml(cu.address||'') + '" /></div><div class="form-group"><label>Credit Days</label><input type="number" id="ecD" value="' + (cu.creditDays||30) + '" /></div><div class="form-group"><label>Credit Limit</label><input type="number" id="ecL" value="' + (cu.creditLimit||50000) + '" /></div><div class="span-2"><button type="button" class="btn btn-primary" id="ecSaveBtn" style="width:100%">Save Changes</button></div></div>');
+  const self = this;
+  document.getElementById('ecSaveBtn')?.addEventListener('click', function() {
+    const newName = (document.getElementById('ecN').value || '').trim();
+    if (!newName) return self.toast('Please enter customer name.', true);
+    const oldName = cu.name;
+    if (newName !== oldName) {
+      self.db.claims.forEach(c => { if (c.customer === oldName) c.customer = newName; });
+      self.db.collections.forEach(c => { if (c.customer === oldName) c.customer = newName; });
+      (self.db.adjustments||[]).forEach(a => { if (a.customer === oldName) a.customer = newName; });
+    }
+    Object.assign(cu, { name: newName, category: document.getElementById('ecC').value, contact: document.getElementById('ecContact').value.trim(), phone: document.getElementById('ecPhone').value.trim(), email: document.getElementById('ecEmail').value.trim(), address: document.getElementById('ecAddress').value.trim(), creditDays: Number(document.getElementById('ecD').value || 30), creditLimit: Number(document.getElementById('ecL').value || 50000) });
+    self.saveDB(); self.populateDropdowns(); self.closeModal(); self.renderSettings(); self.renderClaims(); self.renderReceivables();
+    self.toast('Customer updated: ' + newName);
+  });
+},
+openAdjustmentModal(customerId) {
+  const cu = this.db.customers.find(c => c.id === customerId);
+  if (!cu) return;
+  const customerName = cu.name;
+  this.openModal('Adjustment - ' + customerName, '<div class="form-grid"><div class="form-group"><label>Customer</label><input value="' + this.escapeHtml(customerName) + '" disabled /></div><div class="form-group"><label>Type</label><select id="adjType"><option value="Deduction">Deduction - reduces balance (write-off / discount)</option><option value="Addition">Addition - increases balance (correction)</option></select></div><div class="form-group"><label>Amount (GHS) *</label><input type="number" id="adjAmt" placeholder="0.00" /></div><div class="form-group"><label>Date</label><input type="date" id="adjDate" value="' + this.today() + '" /></div><div class="form-group span-2"><label>Reason *</label><input id="adjReason" placeholder="e.g. Write-off for Jan claims" /></div><div class="form-group"><label>Month</label><select id="adjMonth">' + MONTHS.map(m=>'<option>'+m+'</option>').join('') + '</select></div><div class="form-group"><label>Year</label><input type="number" id="adjYear" value="' + new Date().getFullYear() + '" /></div><div class="span-2"><button type="button" class="btn btn-primary" id="adjSaveBtn" style="width:100%">Save Adjustment</button></div></div><p class="helper-text" style="margin-top:8px;">Current balance: ' + this.fmt(this.customerBalance(customerName)) + '</p>');
+  const self = this;
+  document.getElementById('adjSaveBtn')?.addEventListener('click', function() {
+    const amt = Number(document.getElementById('adjAmt').value || 0);
+    const reason = (document.getElementById('adjReason').value || '').trim();
+    if (!amt || amt <= 0) return self.toast('Enter an amount greater than 0.', true);
+    if (!reason) return self.toast('Enter a reason for the audit trail.', true);
+    const type = document.getElementById('adjType').value;
+    if (!Array.isArray(self.db.adjustments)) self.db.adjustments = [];
+    self.db.adjustments.push({ id: self.uid('ad'), customer: customerName, month: document.getElementById('adjMonth').value, year: Number(document.getElementById('adjYear').value), amount: type === 'Deduction' ? amt : -amt, date: document.getElementById('adjDate').value, reason: '[' + type + '] ' + reason, createdBy: (self.user && self.user.name) || 'Admin' });
+    self.saveDB(); self.closeModal(); self.renderReceivables(); self.renderDashboard();
+    try { self.renderSettings(); } catch(e) {}
+    self.toast('Adjustment saved. New balance: ' + self.fmt(self.customerBalance(customerName)));
+  });
+},
   addBranch() { const v = $('newBranchName').value.trim().toUpperCase(); if (!v) return; this.db.branches.push(v); $('newBranchName').value=''; this.saveDB(); this.populateDropdowns(); this.renderBranchPicker('vetBranchPicker', ['ALL']); this.renderSettings(); },
   deleteBranch(i) { this.db.branches.splice(i,1); this.saveDB(); this.populateDropdowns(); this.renderSettings(); },
   addExclusion() { const v = $('newExclusionInput').value.trim(); if (!v) return; this.db.exclusions.push(v); $('newExclusionInput').value=''; this.saveDB(); this.renderSettings(); },
