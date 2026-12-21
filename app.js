@@ -1004,7 +1004,7 @@ const totalAmtCols = [];
               month: fileMonth,
               year: fileYear,
               amount: cleanAmt,
-              qty: qtyIdx >= 0 && Number(row[qtyIdx]) > 0 ? Math.round(Number(row[qtyIdx])) : 1,
+              qty: (() => {   const q = qtyCols.find(qc => qc.branch === sc.branch);   const v = q ? Number(String(row[q.col] || '').replace(/,/g, '')) : 0;   return v > 0 ? Math.round(v) : 1; })(),
               isDuplicate: Boolean(isDup)
             });
           });
