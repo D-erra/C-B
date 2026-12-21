@@ -1004,7 +1004,7 @@ const totalAmtCols = [];
               month: fileMonth,
               year: fileYear,
               amount: cleanAmt,
-qty: (() => { const idx = totalAmtCols.findIndex(c => Number(String(row[c] || '').replace(/,/g, '')) === cleanAmt); const q = idx >= 0 ? totalAmtCols[idx] + 1 : null; return q != null && Number(String(row[q] || '').replace(/,/g, '')) > 0 ? Math.round(Number(String(row[q] || '').replace(/,/g, ''))) : 1; })(),            });
+              qty: (() => { const q = qtyCols.find(qc => qc.branch === sc.branch); const v = q ? Number(String(row[q.col] || '').replace(/,/g, '')) : 0; return v > 0 ? Math.round(v) : 1; })(),
           });
 
           if (!totalAmtCols.length) totalAmountExcel += rowSum;
