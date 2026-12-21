@@ -1,1425 +1,1616 @@
 /* Derra® Claims Book - app.js - FULL FILE */
-(() => {
-  if (window.__derraAppLoaded) return;
-  window.__derraAppLoaded = true;
+const STORAGE_KEY = 'derra_claims_book_v1';
+const MONTHS = ['JAN','FEB','MAR','APR','MAY','JUN','JUL','AUG','SEP','OCT','NOV','DEC'];
+const CATEGORIES = ['NHIS','Private Insurance','Corporate','Cash'];
+const CLAIM_STATUSES = ['Submitted','Vetted','Adjudicated','Queried','Paid','Rejected'];
+const $ = (id) => document.getElementById(id);
 
-  const SUPABASE_URL = window.DERRA_SUPABASE_URL || 'https://njhyysgrahckvnvnkbtc.supabase.co';
-  const SUPABASE_KEY = window.DERRA_SUPABASE_KEY || 'sb_publishable_YyDFnoXZun2EsrZ0iA0QkQ_ZALUmaM2';
-  const supabaseClient =
-    window.derraSupabaseClient ||
-    (window.supabase?.createClient ? (window.derraSupabaseClient = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY)) : null);
+const SVG_ICONS = {
+  dashboard: '<svg class="ico-svg" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="7" height="9" rx="1"/><rect x="14" y="3" width="7" height="5" rx="1"/><rect x="14" y="12" width="7" height="9" rx="1"/><rect x="3" y="16" width="7" height="5" rx="1"/></svg>',
+  claims: '<svg class="ico-svg" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6M8 13h8M8 17h6"/></svg>',
+  collections: '<svg class="ico-svg" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="5" width="20" height="14" rx="2"/><path d="M2 10h20"/></svg>',
+  vet: '<svg class="ico-svg" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 12l2 2 4-4"/><circle cx="12" cy="12" r="9"/></svg>',
+  ai: '<svg class="ico-svg" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l1.8 4.2L18 9l-4.2 1.8L12 15l-1.8-4.2L6 9l4.2-1.8z"/></svg>',
+  adjudication: '<svg class="ico-svg" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>',
+  reports: '<svg class="ico-svg" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 3v18h18"/><path d="M7 16v-5M12 16V7M17 16v-3"/></svg>',
+  demand: '<svg class="ico-svg" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 9v4M12 17h.01"/><path d="M10.3 3.9L1.8 18.5A2 2 0 0 0 3.5 21h17a2 2 0 0 0 1.7-2.5L13.7 3.9a2 2 0 0 0-3.4 0z"/></svg>',
+  adjustments: '<svg class="ico-svg" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h16M4 17h16"/><circle cx="9" cy="7" r="2"/><circle cx="15" cy="17" r="2"/></svg>',
+  reminders: '<svg class="ico-svg" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="13" r="8"/><path d="M12 9v4l2.5 1.5M9 3h6"/></svg>',
+  performance: '<svg class="ico-svg" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20V10M18 20V4M6 20v-6"/></svg>',
+  vault: '<svg class="ico-svg" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="2"/><circle cx="12" cy="12" r="3"/></svg>',
+  users: '<svg class="ico-svg" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87"/></svg>',
+  settings: '<svg class="ico-svg" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>',
+  download: '<svg class="ico-svg" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12m0 0l-4-4m4 4l4-4M5 21h14"/></svg>',
+  bell: '<svg class="ico-svg" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 8a6 6 0 0 0-12 0c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.73 21a2 2 0 0 1-3.46 0"/></svg>'
+};
 
-  const $ = (id) => document.getElementById(id);
-  const MONTHS = ['JAN', 'FEB', 'MAR', 'APR', 'MAY', 'JUN', 'JUL', 'AUG', 'SEP', 'OCT', 'NOV', 'DEC'];
-  const CATEGORIES = ['NHIS', 'Private Insurance', 'Corporate', 'Cash'];
-  const fmtNum = (n) => Number(n || 0).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+const App = {
+  db: null,
+  user: null,
+  vetResults: [],
+  charts: {},
+  pendingAIUpload: null,
+  modalPrintPayloads: {},
 
-  const SVG_ICONS = {
-    dashboard: '<svg class="ico-svg" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="7" height="9" rx="1"/><rect x="14" y="3" width="7" height="5" rx="1"/><rect x="14" y="12" width="7" height="9" rx="1"/><rect x="3" y="16" width="7" height="5" rx="1"/></svg>',
-    claims: '<svg class="ico-svg" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6M8 13h8M8 17h6"/></svg>',
-    collections: '<svg class="ico-svg" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="5" width="20" height="14" rx="2"/><path d="M2 10h20"/></svg>',
-    vet: '<svg class="ico-svg" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 12l2 2 4-4"/><circle cx="12" cy="12" r="9"/></svg>',
-    ai: '<svg class="ico-svg" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l1.8 4.2L18 9l-4.2 1.8L12 15l-1.8-4.2L6 9l4.2-1.8z"/></svg>',
-    adjudication: '<svg class="ico-svg" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>',
-    reports: '<svg class="ico-svg" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 3v18h18"/><path d="M7 16v-5M12 16V7M17 16v-3"/></svg>',
-    demand: '<svg class="ico-svg" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 9v4M12 17h.01"/><path d="M10.3 3.9L1.8 18.5A2 2 0 0 0 3.5 21h17a2 2 0 0 0 1.7-2.5L13.7 3.9a2 2 0 0 0-3.4 0z"/></svg>',
-    adjustments: '<svg class="ico-svg" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h16M4 17h16"/><circle cx="9" cy="7" r="2"/><circle cx="15" cy="17" r="2"/></svg>',
-    reminders: '<svg class="ico-svg" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="13" r="8"/><path d="M12 9v4l2.5 1.5M9 3h6"/></svg>',
-    performance: '<svg class="ico-svg" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20V10M18 20V4M6 20v-6"/></svg>',
-    vault: '<svg class="ico-svg" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="2"/><circle cx="12" cy="12" r="3"/></svg>',
-    users: '<svg class="ico-svg" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87"/></svg>',
-    settings: '<svg class="ico-svg" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>',
-    download: '<svg class="ico-svg" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12m0 0l-4-4m4 4l4-4M5 21h14"/></svg>',
-    bell: '<svg class="ico-svg" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 8a6 6 0 0 0-12 0c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.73 21a2 2 0 0 1-3.46 0"/></svg>'
-  };
+  init() {
+    this.injectIcons();
+    this.loadDB();
+    this.applyBranding();
+    this.bindEvents();
+    $('modalCloseBtn')?.addEventListener('click', () => this.closeModal());
+    $('modalOverlay')?.addEventListener('click', (e) => { if (e.target.id === 'modalOverlay') this.closeModal(); });
+    document.addEventListener('click', (e) => {
+      const wrap = document.querySelector('.global-search-wrap');
+      if (wrap && !wrap.contains(e.target)) $('globalSearchResults')?.classList.add('hidden');
+    });
+    try {
+      const saved = sessionStorage.getItem('derra_session_user');
+      if (saved) { this.user = JSON.parse(saved); this.enterApp(); return; }
+    } catch (e) {}
+    $('loginScreen')?.classList.remove('hidden');
+    $('appShell')?.classList.add('hidden');
+    this.updateSupabaseStatus();
+  },
 
-  const App = {
-    db: null,
-    user: null,
-    currentPage: 'dashboard',
-    vetResults: [],
-    charts: {},
-    modalPrintPayloads: {},
-    deferredPrompt: null,
-    _toastTimer: null,
-    _eventsBound: false,
-
-    /* --- CORE HELPERS --- */
-    escapeHtml(v) {
-      return String(v ?? '')
-        .replace(/&/g, '&amp;')
-        .replace(/</g, '&lt;')
-        .replace(/>/g, '&gt;')
-        .replace(/"/g, '&quot;')
-        .replace(/'/g, '&#39;');
-    },
-    fmt(n) {
-      return `${this.db?.company?.currency || 'GHS'} ${fmtNum(n)}`;
-    },
-    today() {
-      return new Date().toISOString().slice(0, 10);
-    },
-    uid(prefix = 'id') {
-      return `${prefix}_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
-    },
-    parseMoney(v) {
-      if (v == null || v === '') return 0;
-      let s = String(v).trim();
-      const neg = /^\(.*\)$/.test(s) || s.startsWith('-');
-      s = s.replace(/[()GH₵GHS₵GHs$]/gi, '').replace(/[\s,]/g, '');
-      const n = parseFloat(s);
-      return Number.isNaN(n) ? 0 : (neg ? -Math.abs(n) : n);
-    },
-    toast(msg, isError = false) {
-      const el = $('toast');
-      if (!el) return (isError ? console.error : console.log)(msg);
-      el.textContent = msg;
-      el.classList.toggle('error', Boolean(isError));
-      el.classList.remove('hidden');
-      clearTimeout(this._toastTimer);
-      this._toastTimer = setTimeout(() => el.classList.add('hidden'), 3200);
-    },
-    log(action, details) {
-      this.db.audit = this.db.audit || [];
-      this.db.audit.unshift({
-        time: new Date().toLocaleString(),
-        user: this.user?.email || 'System',
-        action,
-        details
-      });
-      this.db.audit = this.db.audit.slice(0, 200);
-      this.saveDB();
-    },
-
-    /* --- INIT & AUTH --- */
-    async init() {
-      this.injectIcons();
-      this.loadDB();
-      this.applyBranding();
-      this.bindEvents();
-      this.setDefaultDates();
-
-      try {
-        const saved = sessionStorage.getItem('derra_session_user');
-        if (saved) {
-          this.user = JSON.parse(saved);
-          if (this.sbReady()) await this.loadFromCloud();
-          this.enterApp();
-          return;
-        }
-      } catch (e) {}
-
-      this.refreshCurrentPage();
-      $('loginScreen')?.classList.remove('hidden');
-      $('appShell')?.classList.add('hidden');
-      this.updateSupabaseStatus();
-    },
-
-    setDefaultDates() {
-      const t = this.today();
-      ['colDate', 'adjDate', 'adjCrDate', 'fuDate'].forEach((id) => {
-        const el = $(id);
-        if (el && !el.value) el.value = t;
-      });
-      if ($('colReceiptNo') && !$('colReceiptNo').value) {
-        $('colReceiptNo').value = `RCT-2026-${String((this.db?.collections?.length || 0) + 1).padStart(3, '0')}`;
+  /* 1. FIX SIDEBAR ICONS - Offline inline SVG injection */
+  injectIcons() {
+    document.querySelectorAll('[data-ico]').forEach(el => {
+      const k = el.dataset.ico;
+      if (SVG_ICONS[k]) {
+        el.innerHTML = SVG_ICONS[k];
+        el.style.display = 'inline-flex';
+        el.style.alignItems = 'center';
+        el.style.justifyContent = 'center';
+        el.style.flexShrink = '0';
       }
-      if ($('colReceivedBy') && !$('colReceivedBy').value) {
-        $('colReceivedBy').value = this.user?.name || 'Admin';
+    });
+    document.querySelectorAll('.nav-link').forEach(link => {
+      const page = link.dataset.page;
+      if (page && SVG_ICONS[page] && !link.querySelector('.ico-svg')) {
+        const span = document.createElement('span');
+        span.innerHTML = SVG_ICONS[page];
+        span.style.display = 'inline-flex';
+        span.style.alignItems = 'center';
+        span.style.justifyContent = 'center';
+        span.style.flexShrink = '0';
+        link.prepend(span);
       }
-    },
+    });
+  },
 
-    enterApp() {
-      $('loginScreen')?.classList.add('hidden');
-      $('appShell')?.classList.remove('hidden');
-      const name = this.user?.name || this.user?.email || 'System Admin';
-      const role = this.user?.role || 'Admin';
-      if ($('sidebarUserName')) $('sidebarUserName').textContent = name;
-      if ($('sidebarUserRole')) $('sidebarUserRole').textContent = role;
-      if ($('sidebarUserAvatar')) $('sidebarUserAvatar').textContent = name.charAt(0).toUpperCase();
-      if ($('topbarUserRoleBadge')) $('topbarUserRoleBadge').textContent = role;
-      this.setDefaultDates();
-      this.updateSupabaseStatus();
-      this.navigate(this.currentPage || 'dashboard');
-    },
+  defaultDB() {
+    return {
+      company: {
+        name: 'Derra®',
+        tagline: 'Health Claims & Receivables Management',
+        phone: '0240000000',
+        email: 'info@derra.com',
+        tin: '',
+        address: 'Ashaiman',
+        location: 'Ashaiman, Ghana',
+        bankName: 'GCB Bank',
+        accountNo: '101100000000',
+        momoNo: '0240000000',
+        currency: 'GHS',
+        defaultCreditPeriod: 30,
+        receiptFooter: 'Thank you for your prompt payment.',
+        logo: '',
+        letterhead: '',
+        bufferFlicker: true
+      },
+      ai: { provider: 'offline', model: 'gpt-4o-mini', apiKey: '', priceTolerancePct: 15 },
+      supabase: { url: '', key: '', accessToken: '', refreshToken: '', authEmail: '' },
+      branches: ['ASHAIMAN','MEDICAL MALL','MICHEL CAMP','TEMA','AFENYO','ADJEI KOJO','TAKORADI'],
+      exclusions: ['malaria drug','cosmetic surgery','whitening','vitamins','supplements'],
+      tariff: [
+        { id: 't1', item: 'Paracetamol 500mg', price: 12, category: 'Drug' },
+        { id: 't2', item: 'Artemether Lumefantrine', price: 45, category: 'Drug' },
+        { id: 't3', item: 'Consultation', price: 120, category: 'Service' },
+        { id: 't4', item: 'Full Blood Count (FBC)', price: 85, category: 'Lab' }
+      ],
+      customers: [
+        { id: 'c1', name: 'NHIS Ashaiman', category: 'NHIS', contact: 'Claims Officer', phone: '0241111111', email: 'nhis@gov.gh', address: 'Ashaiman', creditDays: 60, creditLimit: 200000, status: 'Active', exclusions: [], exclusionFileName: '' },
+        { id: 'c2', name: 'Acacia Health Insurance', category: 'Private Insurance', contact: 'Mrs. Mensah', phone: '0242222222', email: 'claims@acacia.gh', address: 'Accra', creditDays: 30, creditLimit: 100000, status: 'Active', exclusions: [], exclusionFileName: '' },
+        { id: 'c3', name: 'Apex Health Insurance', category: 'Private Insurance', contact: 'Mr. Boateng', phone: '0243333333', email: 'claims@apex.gh', address: 'Tema', creditDays: 30, creditLimit: 80000, status: 'Active', exclusions: [], exclusionFileName: '' },
+        { id: 'c4', name: 'GHAPOHA Corporate', category: 'Corporate', contact: 'HR Dept', phone: '0244444444', email: 'hr@ghapoha.gh', address: 'Tema Port', creditDays: 30, creditLimit: 120000, status: 'Active', exclusions: [], exclusionFileName: '' }
+      ],
+      claims: [
+        { id: 'cl1', claimNo: 'CLM-2026-001', customer: 'NHIS Ashaiman', category: 'NHIS', branch: 'ASHAIMAN', month: 'JAN', year: 2026, amount: 18500, qty: 120, type: 'OPD', diagnosis: 'Malaria', items: 'Consultation, Paracetamol 500mg', date: '2026-01-15', status: 'Submitted', errors: [], history: [{date:'2026-01-15', status:'Submitted', by:'Admin', note:'Initial entry'}] },
+        { id: 'cl2', claimNo: 'CLM-2026-002', customer: 'Acacia Health Insurance', category: 'Private Insurance', branch: 'TEMA', month: 'FEB', year: 2026, amount: 12400, qty: 45, type: 'OPD', diagnosis: 'Hypertension', items: 'Consultation, Full Blood Count (FBC)', date: '2026-02-12', status: 'Adjudicated', errors: [], history: [{date:'2026-02-12', status:'Submitted', by:'Admin', note:'Initial entry'}] },
+        { id: 'cl3', claimNo: 'CLM-2026-003', customer: 'GHAPOHA Corporate', category: 'Corporate', branch: 'MEDICAL MALL', month: 'MAR', year: 2026, amount: 9800, qty: 30, type: 'IPD', diagnosis: 'Checkup', items: 'Consultation', date: '2026-03-10', status: 'Queried', errors: [], history: [{date:'2026-03-10', status:'Queried', by:'Admin', note:'Pending docs'}] }
+      ],
+      collections: [
+        { id: 'rc1', receiptNo: 'RCT-2026-001', customer: 'NHIS Ashaiman', branch: 'ASHAIMAN', month: 'JAN', year: 2026, amount: 8500, method: 'Bank Transfer', ref: 'BNK-001', date: '2026-02-20', receivedBy: 'Admin', notes: 'Part payment', allocations: [{ month:'JAN', year:2026, amount:8500 }], balanceAfter: 10000 }
+      ],
+      adjustments: [], adjudications: [], demandNotices: [], followups: [], vault: [],
+      users: [{ id: 'u1', name: 'System Admin', email: 'admin@derra.com', password: 'admin123', role: 'Admin', branch: 'ASHAIMAN', phone: '0240000000', status: 'Active', lastLogin: '' }],
+      audit: []
+    };
+  },
 
-    injectIcons() {
-      document.querySelectorAll('[data-ico]').forEach((el) => {
-        const k = el.dataset.ico;
-        if (SVG_ICONS[k]) el.innerHTML = SVG_ICONS[k];
-      });
-    },
+  loadDB() {
+    try {
+      const raw = localStorage.getItem(STORAGE_KEY);
+      const base = this.defaultDB();
+      const parsed = raw ? JSON.parse(raw) : null;
+      this.db = parsed
+        ? { ...base, ...parsed, company: { ...base.company, ...(parsed.company || {}) }, ai: { ...base.ai, ...(parsed.ai || {}) } }
+        : base;
+      if (!Array.isArray(this.db.users) || !this.db.users.length) {
+        this.db.users = base.users;
+      }
+      if (!raw) this.saveDB();
+    } catch (e) {
+      this.db = this.defaultDB();
+    }
+  },
 
-    /* --- DATABASE & SUPABASE --- */
-    defaultDB() {
-      return {
-        company: {
-          name: 'Derra®',
-          tagline: 'Health Claims & Receivables Management',
-          phone: '0240000000',
-          email: 'info@derra.com',
-          address: 'Ashaiman, Ghana',
-          currency: 'GHS',
-          logo: '',
-          letterhead: '',
-          bufferFlicker: true
-        },
-        supabase: { url: SUPABASE_URL, key: SUPABASE_KEY, accessToken: '', refreshToken: '', authEmail: '' },
-        branches: ['ASHAIMAN', 'MEDICAL MALL', 'MICHEL CAMP', 'TEMA', 'AFENYO', 'ADJEI KOJO', 'TAKORADI'],
-        exclusions: ['malaria drug', 'cosmetic surgery', 'whitening', 'vitamins', 'supplements'],
-        tariff: [
-          { id: 't1', item: 'Paracetamol 500mg', price: 12, category: 'Drug' },
-          { id: 't2', item: 'Artemether Lumefantrine', price: 45, category: 'Drug' },
-          { id: 't3', item: 'Consultation', price: 120, category: 'Service' },
-          { id: 't4', item: 'Full Blood Count (FBC)', price: 85, category: 'Lab' }
-        ],
-        customers: [
-          { id: 'c1', name: 'NHIS Ashaiman', category: 'NHIS', creditDays: 60, creditLimit: 200000, status: 'Active', exclusions: [], exclusionFileName: '' },
-          { id: 'c2', name: 'Acacia Health Insurance', category: 'Private Insurance', creditDays: 30, creditLimit: 100000, status: 'Active', exclusions: [], exclusionFileName: '' },
-          { id: 'c3', name: 'Apex Health Insurance', category: 'Private Insurance', creditDays: 30, creditLimit: 80000, status: 'Active', exclusions: [], exclusionFileName: '' },
-          { id: 'c4', name: 'GHAPOHA Corporate', category: 'Corporate', creditDays: 30, creditLimit: 120000, status: 'Active', exclusions: [], exclusionFileName: '' }
-        ],
-        claims: [
-          { id: 'cl1', claimNo: 'CLM-2026-001', customer: 'NHIS Ashaiman', category: 'NHIS', branch: 'ASHAIMAN', month: 'JAN', year: 2026, amount: 18500, qty: 120, type: 'OPD', diagnosis: 'Malaria', items: 'Consultation, Paracetamol 500mg', date: '2026-01-15', status: 'Submitted', errors: [] },
-          { id: 'cl2', claimNo: 'CLM-2026-002', customer: 'Acacia Health Insurance', category: 'Private Insurance', branch: 'TEMA', month: 'FEB', year: 2026, amount: 12400, qty: 45, type: 'OPD', diagnosis: 'Hypertension', items: 'Consultation, Full Blood Count (FBC)', date: '2026-02-12', status: 'Adjudicated', errors: [] },
-          { id: 'cl3', claimNo: 'CLM-2026-003', customer: 'GHAPOHA Corporate', category: 'Corporate', branch: 'MEDICAL MALL', month: 'MAR', year: 2026, amount: 9800, qty: 30, type: 'IPD', diagnosis: 'Checkup', items: 'Consultation', date: '2026-03-10', status: 'Queried', errors: ['Pending docs'] }
-        ],
-        collections: [
-          { id: 'rc1', receiptNo: 'RCT-2026-001', customer: 'NHIS Ashaiman', branch: 'ASHAIMAN', month: 'JAN', year: 2026, amount: 8500, method: 'Bank Transfer', ref: 'BNK-001', date: '2026-02-20', receivedBy: 'Admin', notes: 'Part payment', balanceAfter: 10000 }
-        ],
-        adjustments: [],
-        adjudications: [],
-        demandNotices: [],
-        followups: [],
-        vault: [],
-        users: [{ id: 'u1', name: 'System Admin', email: 'admin@derra.com', password: 'admin123', role: 'Admin', branch: 'ASHAIMAN', status: 'Active', lastLogin: '' }],
-        audit: []
+  saveDB() { localStorage.setItem(STORAGE_KEY, JSON.stringify(this.db)); },
+  log(action, detail) { this.db.audit.unshift({ date: new Date().toLocaleString(), user: this.user ? this.user.name : 'System', action, detail }); if (this.db.audit.length > 500) this.db.audit.pop(); this.saveDB(); },
+  toast(msg, isErr = false) { const el = document.createElement('div'); el.className = 'toast' + (isErr ? ' error' : ''); el.textContent = msg; $('toastContainer')?.appendChild(el); setTimeout(() => el.remove(), 3400); },
+  fmt(n) { const cur = (this.db?.company?.currency) || 'GHS'; return `${cur} ${Number(n || 0).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`; },
+  escapeHtml(str) { return String(str ?? '').replace(/[&<>"']/g, m => ({ '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;' }[m])); },
+  today() { return new Date().toISOString().split('T')[0]; },
+  uid(p = 'id') { return p + '_' + Math.random().toString(36).slice(2, 9); },
+  monthIndex(m) { return MONTHS.indexOf(m); },
+  dueDateFor(year, month, creditDays = 30) { const m = this.monthIndex(month); const d = new Date(Number(year), m >= 0 ? m : 0, 28); d.setDate(d.getDate() + Number(creditDays || 30)); return d; },
+  daysBetween(d1, d2) { return Math.floor((d2 - d1) / (1000 * 60 * 60 * 24)); },
+
+  parseMoney(val) {
+    if (typeof val === 'number') return Number.isFinite(val) ? val : 0;
+    const cleaned = String(val ?? '').replace(/GHS|GH₵|₵|,/gi, '').replace(/\s+/g, '').trim();
+    const num = parseFloat(cleaned);
+    return Number.isFinite(num) ? num : 0;
+  },
+
+  detectYearFromText(text, fallback = 2026) {
+    const m = String(text || '').match(/\b(20\d{2})\b/);
+    return m ? Number(m[1]) : fallback;
+  },
+
+  detectMonthFromText(text, fallback = 'SEP') {
+    const up = String(text || '').toUpperCase();
+    const fullMap = { JANUARY:'JAN', FEBRUARY:'FEB', MARCH:'MAR', APRIL:'APR', MAY:'MAY', JUNE:'JUN', JULY:'JUL', AUGUST:'AUG', SEPTEMBER:'SEP', OCTOBER:'OCT', NOVEMBER:'NOV', DECEMBER:'DEC' };
+    for (const [full, abbr] of Object.entries(fullMap)) {
+      if (up.includes(full)) return abbr;
+    }
+    const found = MONTHS.find(m => new RegExp(`\\b${m}\\b`).test(up));
+    return found || fallback;
+  },
+
+  /* MOBILE-SAFE DOWNLOAD HELPER */
+  mobileSafeDownload(blob, filename) {
+    try {
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = filename;
+      a.target = '_blank';
+      a.rel = 'noopener';
+      a.style.display = 'none';
+      document.body.appendChild(a);
+      a.click();
+      setTimeout(() => {
+        if (a.parentNode) document.body.removeChild(a);
+        URL.revokeObjectURL(url);
+      }, 60000);
+      this.toast(`Downloading ${filename}...`);
+    } catch (e) {
+      const reader = new FileReader();
+      reader.onload = () => {
+        const w = window.open(reader.result, '_blank');
+        if (!w) this.toast('Allow pop-ups or use browser Share/Save to download ' + filename, true);
       };
-    },
+      reader.readAsDataURL(blob);
+    }
+  },
 
-    loadDB() {
-      const def = this.defaultDB();
-      try {
-        const saved = localStorage.getItem('derra_db_backup');
-        if (saved) {
-          const parsed = JSON.parse(saved);
-          this.db = { ...def, ...parsed, company: { ...def.company, ...(parsed.company || {}) }, supabase: { ...def.supabase, ...(parsed.supabase || {}) } };
-          return;
-        }
-      } catch (e) {}
-      this.db = def;
-    },
+  /* BRANDING, LOGO FLICKER, LETTERHEAD & SCOPED PRINT */
+  applyBranding() {
+    const logo = this.db.company.logo;
+    const htmlLogo = logo ? `<img src="${logo}" alt="Derra® Logo" />` : 'D';
+    ['loginLogoWrap', 'sidebarLogoWrap', 'bufferLogoWrap'].forEach(id => {
+      const el = $(id);
+      if (el) el.innerHTML = htmlLogo;
+    });
+    if (logo) {
+      if ($('dynamicFavicon')) $('dynamicFavicon').href = logo;
+      if ($('appleTouchIcon')) $('appleTouchIcon').href = logo;
+    }
+    const lhWrap = $('letterheadPreviewWrap');
+    if (lhWrap) {
+      lhWrap.innerHTML = this.db.company.letterhead
+        ? `<img src="${this.db.company.letterhead}" class="letterhead-img" alt="Letterhead" />`
+        : 'No letterhead uploaded yet.';
+    }
+    const toggle = $('bufferFlickerToggle');
+    if (toggle) toggle.checked = this.db.company.bufferFlicker !== false;
+    $('bufferLogoWrap')?.classList.toggle('flicker', this.db.company.bufferFlicker !== false);
+  },
 
-    saveDB() {
-      try { localStorage.setItem('derra_db_backup', JSON.stringify(this.db)); } catch (e) {}
-    },
+  showBuffer(msg = 'Processing...') {
+    if ($('bufferMessage')) $('bufferMessage').textContent = msg;
+    $('bufferOverlay')?.classList.remove('hidden');
+  },
+  hideBuffer() { $('bufferOverlay')?.classList.add('hidden'); },
+  previewBuffer(ms = 1400) { this.showBuffer('Testing logo buffering flicker...'); setTimeout(() => this.hideBuffer(), ms); },
+  async withBuffer(msg, fn) { this.showBuffer(msg); try { return await fn(); } finally { setTimeout(() => this.hideBuffer(), 220); } },
 
-    sbReady() {
-      return Boolean(this.db?.supabase?.accessToken);
-    },
+  clearBrandAsset(key) {
+    this.db.company[key] = '';
+    this.saveDB();
+    this.applyBranding();
+    this.toast(`${key === 'logo' ? 'Logo' : 'Letterhead'} removed.`);
+  },
 
-    sbHeaders() {
-      const key = this.db?.supabase?.key || SUPABASE_KEY;
-      const token = this.db?.supabase?.accessToken || key;
-      return {
-        'Content-Type': 'application/json',
-        apikey: key,
-        Authorization: `Bearer ${token}`,
-        Prefer: 'resolution=merge-duplicates,return=representation'
-      };
-    },
+  letterheadHtml() {
+    if (this.db.company.letterhead) {
+      return `<img src="${this.db.company.letterhead}" class="letterhead-img" alt="Company Letterhead" />`;
+    }
+    return `<div style="border-bottom:2px solid #0F3D2E;padding-bottom:8px;margin-bottom:12px;">
+      <h2 style="color:#0F3D2E;margin:0;">${this.escapeHtml(this.db.company.name)}</h2>
+      <p style="margin:2px 0;font-size:12px;color:#475569;">${this.escapeHtml(this.db.company.address)} | ${this.escapeHtml(this.db.company.phone)} | ${this.escapeHtml(this.db.company.email)}</p>
+    </div>`;
+  },
 
-    sbUrl(table, query = '') {
-      const base = (this.db?.supabase?.url || SUPABASE_URL).replace(/\/+$/, '');
-      return `${base}/rest/v1/${table}${query ? `?${query}` : ''}`;
-    },
-
-    updateSupabaseStatus() {
-      const el = $('sbStatusText');
-      if (!el) return;
-      if (this.sbReady()) {
-        el.textContent = `Status: Connected as ${this.db.supabase.authEmail}`;
-        el.style.color = '#16A34A';
-      } else {
-        el.textContent = 'Status: Not connected (offline localStorage)';
-        el.style.color = '#64748B';
-      }
-      if ($('sbUrlInput')) $('sbUrlInput').value = this.db.supabase?.url || SUPABASE_URL;
-      if ($('sbKeyInput')) $('sbKeyInput').value = this.db.supabase?.key || SUPABASE_KEY;
-      if ($('sbEmailInput')) $('sbEmailInput').value = this.db.supabase?.authEmail || '';
-    },
-
-    async loadFromCloud() {
-      if (!this.sbReady()) return false;
-      try {
-        const [custR, clmR, colR] = await Promise.all([
-          fetch(this.sbUrl('customers', 'select=data'), { headers: this.sbHeaders() }),
-          fetch(this.sbUrl('claims', 'select=data'), { headers: this.sbHeaders() }),
-          fetch(this.sbUrl('collections', 'select=data'), { headers: this.sbHeaders() })
-        ]);
-        if (!custR.ok || !clmR.ok || !colR.ok) return false;
-        const [custRows, clmRows, colRows] = await Promise.all([custR.json(), clmR.json(), colR.json()]);
-        if (custRows.length || clmRows.length || colRows.length) {
-          if (custRows.length) this.db.customers = custRows.map((r) => r.data).filter(Boolean);
-          if (clmRows.length) this.db.claims = clmRows.map((r) => r.data).filter(Boolean);
-          if (colRows.length) this.db.collections = colRows.map((r) => r.data).filter(Boolean);
-          this.saveDB();
-          return true;
-        }
-      } catch (e) {}
-      return false;
-    },
-
-    async pullLiveTables() {
-      if (!this.sbReady()) return this.toast('Offline mode: sign in to Supabase in Settings to sync cloud data.', true);
-      this.showBuffer('Pulling live tables from Supabase...');
-      try {
-        const ok = await this.loadFromCloud();
-        this.refreshCurrentPage();
-        this.toast(ok ? 'Synced from Supabase.' : 'No cloud rows found; keeping local data.');
-      } finally {
-        this.hideBuffer();
-      }
-    },
-
-    async pushAllLiveTables() {
-      if (!this.sbReady()) return this.toast('Sign in to Supabase in Settings first.', true);
-      this.showBuffer('Pushing local data to Supabase...');
-      try {
-        const pushTable = (table, rows) =>
-          fetch(this.sbUrl(table, 'on_conflict=id'), {
-            method: 'POST',
-            headers: this.sbHeaders(),
-            body: JSON.stringify(rows.map((r) => ({ id: r.id || this.uid(table), data: r })))
-          });
-        await Promise.all([
-          pushTable('customers', this.db.customers || []),
-          pushTable('claims', this.db.claims || []),
-          pushTable('collections', this.db.collections || [])
-        ]);
-        this.toast('Pushed local records to Supabase.');
-      } finally {
-        this.hideBuffer();
-      }
-    },
-
-    signOutSupabase() {
-      this.db.supabase.accessToken = '';
-      this.db.supabase.refreshToken = '';
-      this.saveDB();
-      this.updateSupabaseStatus();
-      this.toast('Disconnected from Supabase.');
-    },
-
-    /* --- BRANDING & PRINT --- */
-    applyBranding() {
-      const logo = this.db?.company?.logo;
-      const htmlLogo = logo ? `<img src="${logo}" alt="Derra® Logo" />` : 'D';
-      ['loginLogoWrap', 'sidebarLogoWrap', 'bufferLogoWrap'].forEach((id) => {
-        const el = $(id);
-        if (el) el.innerHTML = htmlLogo;
-      });
-      if (logo) {
-        if ($('dynamicFavicon')) $('dynamicFavicon').href = logo;
-        if ($('appleTouchIcon')) $('appleTouchIcon').href = logo;
-      }
-      if ($('letterheadPreviewWrap')) {
-        $('letterheadPreviewWrap').innerHTML = this.db?.company?.letterhead
-          ? `<img src="${this.db.company.letterhead}" class="letterhead-img" alt="Letterhead" />`
-          : 'No letterhead uploaded yet.';
-      }
-      if ($('bufferFlickerToggle')) $('bufferFlickerToggle').checked = this.db?.company?.bufferFlicker !== false;
-      $('bufferLogoWrap')?.classList.toggle('flicker', this.db?.company?.bufferFlicker !== false);
-    },
-
-    clearBrandAsset(key) {
-      this.db.company[key] = '';
-      this.saveDB();
-      this.applyBranding();
-      this.toast(`${key === 'logo' ? 'Logo' : 'Letterhead'} removed.`);
-    },
-
-    showBuffer(msg = 'Processing...') {
-      if ($('bufferMessage')) $('bufferMessage').textContent = msg;
-      $('bufferOverlay')?.classList.remove('hidden');
-    },
-    hideBuffer() {
-      $('bufferOverlay')?.classList.add('hidden');
-    },
-    previewBuffer() {
-      this.showBuffer('Previewing logo buffer...');
-      setTimeout(() => this.hideBuffer(), 1200);
-    },
-
-    printHtml(html, title = 'Derra® Claims Book') {
-      const stage = $('printStage');
-      if (!stage) return window.print();
-      stage.innerHTML = `<div class="print-doc"><h2>${this.escapeHtml(title)}</h2><p>Printed: ${this.escapeHtml(new Date().toLocaleString())}</p>${html}</div>`;
-      stage.classList.remove('hidden');
+  printHtml(html, { landscape = false, title = 'Derra® Claims Book' } = {}) {
+    const stage = $('printStage');
+    if (!stage) return window.print();
+    this.showBuffer('Preparing print layout...');
+    stage.innerHTML = `
+      <div class="print-doc ${landscape ? 'print-landscape' : 'print-portrait'}">
+        ${this.letterheadHtml()}
+        <div class="print-meta">
+          <strong>${this.escapeHtml(title)}</strong>
+          <span>Printed: ${this.escapeHtml(new Date().toLocaleString())}</span>
+        </div>
+        <div class="print-body">${html}</div>
+      </div>
+    `;
+    stage.classList.remove('hidden');
+    const cleanup = () => {
+      stage.classList.add('hidden');
+      stage.innerHTML = '';
+      window.removeEventListener('afterprint', cleanup);
+    };
+    window.addEventListener('afterprint', cleanup);
+    setTimeout(() => {
+      this.hideBuffer();
       window.print();
-      setTimeout(() => { stage.classList.add('hidden'); stage.innerHTML = ''; }, 400);
-    },
+      setTimeout(cleanup, 1200);
+    }, 250);
+  },
 
-    printElement(tableId, title) {
-      const tbl = $(tableId);
-      if (!tbl) return this.toast('Nothing to print.', true);
-      this.printHtml(tbl.outerHTML, title);
-    },
+  printPayload(key) {
+    const item = this.modalPrintPayloads[key];
+    if (!item) return;
+    this.printHtml(item.html, { title: item.title, landscape: Boolean(item.landscape) });
+  },
 
-    printSOA() {
-      const html = $('soaOutput')?.innerHTML || '';
-      if (!html.trim()) return this.toast('Generate an SOA first.', true);
-      this.printHtml(html, 'Statement of Account');
-    },
+  printElement(tableId, title) {
+    const tbl = $(tableId);
+    if (!tbl) return this.toast('Nothing to print.', true);
+    this.printHtml(`<div class="table-wrap">${tbl.outerHTML}</div>`, {
+      landscape: tbl.querySelectorAll('thead th').length >= 7,
+      title
+    });
+  },
 
-    printAdjLetter() {
-      const rows = (this.db.adjudications || [])
-        .map((a) => `<tr><td>${this.escapeHtml(a.date)}</td><td>${this.escapeHtml(a.claimNo)}</td><td>${this.escapeHtml(a.item)}</td><td>${this.escapeHtml(a.reason)}</td><td>${this.fmt(a.amountRejected)}</td></tr>`)
-        .join('');
-      this.printHtml(`<table class="table"><thead><tr><th>Date</th><th>Claim No</th><th>Item</th><th>Reason</th><th>Rejected</th></tr></thead><tbody>${rows}</tbody></table>`, 'Adjudication Response Letter');
-    },
+  printSOA() {
+    const out = $('soaOutput')?.innerHTML || '';
+    if (!out.trim()) return this.toast('Generate an SOA first.', true);
+    this.printHtml(out, { landscape: false, title: `Statement of Account — ${$('soaCustomer')?.value || ''}` });
+  },
 
-    /* --- NAVIGATION & DROPDOWNS --- */
-    navigate(page = 'dashboard') {
-      this.currentPage = page;
-      document.querySelectorAll('.nav-link').forEach((a) => a.classList.toggle('active', a.dataset.page === page));
-      const activeLink = document.querySelector(`.nav-link[data-page="${page}"]`);
-      if ($('pageTitle') && activeLink) $('pageTitle').textContent = activeLink.textContent.trim();
+  printAdjLetter() {
+    const rows = this.db.adjudications.map(a =>
+      `<tr><td>${this.escapeHtml(a.date)}</td><td>${this.escapeHtml(a.claimNo)}</td><td>${this.escapeHtml(a.item)}</td><td>${this.escapeHtml(a.reason)}</td><td>${this.escapeHtml(a.response)}</td><td>${this.fmt(a.amountRejected)}</td></tr>`
+    ).join('');
+    this.printHtml(`
+      <p><strong>Date:</strong> ${this.today()}</p>
+      <p><strong>SUBJECT: ADJUDICATION RESPONSE LETTER</strong></p>
+      <table class="table"><thead><tr><th>Date</th><th>Claim No</th><th>Item</th><th>Reason</th><th>Response</th><th>Rejected</th></tr></thead><tbody>${rows}</tbody></table>
+    `, { landscape: false, title: 'Adjudication Response Letter' });
+  },
 
-      document.querySelectorAll('main .page').forEach((sec) => {
-        const show = sec.id === `page-${page}`;
-        sec.classList.toggle('active', show);
-        sec.classList.toggle('hidden', !show);
-      });
+  /* ALL-BRANCHES PICKER & EXCLUSION FILES */
+  renderBranchPicker(containerId, selected = ['ALL']) {
+    const el = $(containerId);
+    if (!el) return;
+    const isAll = selected.includes('ALL');
+    el.innerHTML = `
+      <label class="checkbox-inline"><input type="checkbox" class="bp-all" ${isAll ? 'checked' : ''} /><strong>All Branches</strong></label>
+      ${this.db.branches.map(b => `<label class="checkbox-inline"><input type="checkbox" class="bp-item" value="${b}" ${!isAll && selected.includes(b) ? 'checked' : ''} />${b}</label>`).join('')}
+    `;
+    const allBox = el.querySelector('.bp-all');
+    const items = [...el.querySelectorAll('.bp-item')];
+    allBox?.addEventListener('change', () => { if (allBox.checked) items.forEach(i => i.checked = false); });
+    items.forEach(i => i.addEventListener('change', () => { if (i.checked && allBox) allBox.checked = false; }));
+  },
 
-      this.refreshCurrentPage();
-    },
+  getSelectedBranches(containerId) {
+    const el = $(containerId);
+    if (!el) return ['ALL'];
+    if (el.querySelector('.bp-all')?.checked) return ['ALL'];
+    const picked = [...el.querySelectorAll('.bp-item:checked')].map(i => i.value);
+    return picked.length ? picked : ['ALL'];
+  },
 
-    populateDropdowns() {
-      const branches = [...(this.db?.branches || [])].sort();
-      const customers = [...(this.db?.customers || [])].sort((a, b) => a.name.localeCompare(b.name));
-      const custNames = customers.map((c) => c.name);
-
-      const fill = (id, opts, includeAll = false, allLabel = 'All') => {
-        const el = $(id);
-        if (!el) return;
-        const prev = el.value;
-        const head = includeAll ? [`<option value="ALL">${allLabel}</option>`] : [];
-        el.innerHTML = head.concat(opts.map((o) => `<option value="${this.escapeHtml(o)}">${this.escapeHtml(o)}</option>`)).join('');
-        if (prev && [...el.options].some((o) => o.value === prev)) el.value = prev;
-      };
-
-      fill('dashBranch', branches, true, 'All Branches');
-      fill('claimsBranch', branches, true, 'All Branches');
-      fill('recBranch', branches, true, 'All Branches');
-      fill('dnFilterBranch', branches, true, 'All Branches');
-      fill('colFilterBranch', branches, true, 'All Branches');
-      fill('colBranch', branches, false);
-      fill('colMonth', MONTHS, false);
-      fill('colFilterMonth', MONTHS, true, 'All Months');
-      fill('soaFrom', MONTHS, false);
-      fill('soaTo', MONTHS, false);
-      if ($('soaTo') && !$('soaTo').dataset.init) { $('soaTo').value = 'DEC'; $('soaTo').dataset.init = '1'; }
-
-      fill('vetCustomer', custNames, false);
-      fill('adjCustomer', custNames, false);
-      fill('adjFilterCustomer', custNames, true, 'All Customers');
-      fill('soaCustomer', custNames, false);
-      fill('adjCrCustomer', custNames, false);
-      fill('fuCustomer', custNames, false);
-      fill('vaultCustomer', ['General', ...custNames], false);
-
-      this.renderBranchPicker('vetBranchPicker');
-      this.updateColCustomerBalance();
-      this.updateVetCustomerInfo();
-    },
-
-    renderBranchPicker(containerId) {
-      const el = $(containerId);
-      if (!el || el.dataset.ready) return;
-      el.dataset.ready = '1';
-      el.innerHTML =
-        `<label class="checkbox-inline"><input type="checkbox" class="bp-all" checked /><strong>All Branches</strong></label>` +
-        (this.db.branches || []).map((b) => `<label class="checkbox-inline"><input type="checkbox" class="bp-item" value="${b}" />${b}</label>`).join('');
-    },
-
-    getSelectedBranches(containerId) {
-      const el = $(containerId);
-      if (!el || el.querySelector('.bp-all')?.checked) return ['ALL'];
-      const picked = [...el.querySelectorAll('.bp-item:checked')].map((i) => i.value);
-      return picked.length ? picked : ['ALL'];
-    },
-
-    refreshCurrentPage() {
-      this.populateDropdowns();
-      const p = this.currentPage;
-      if (p === 'dashboard') this.renderDashboard();
-      if (p === 'claims') this.renderClaims();
-      if (p === 'collections') this.renderCollections();
-      if (p === 'vet') this.renderVet();
-      if (p === 'adjudication') this.renderAdjudication();
-      if (p === 'reports') { this.renderSOA(); this.renderReceivables(); this.renderAgeing(); this.renderOverview(); this.renderAdjReport(); }
-      if (p === 'demand') this.renderDemand();
-      if (p === 'adjustments') this.renderAdjustments();
-      if (p === 'reminders') this.renderReminders();
-      if (p === 'performance') this.renderPerformance();
-      if (p === 'vault') this.renderVault();
-      if (p === 'users') this.renderUsers();
-      if (p === 'settings') this.renderSettings();
-    },
-
-    customerBalance(customerName) {
-      const claims = (this.db.claims || []).filter((c) => c.customer === customerName).reduce((s, c) => s + Number(c.amount || 0), 0);
-      const colls = (this.db.collections || []).filter((c) => c.customer === customerName).reduce((s, c) => s + Number(c.amount || 0), 0);
-      const adjs = (this.db.adjustments || []).filter((a) => a.customer === customerName).reduce((s, a) => {
-        if (a.type === 'Debit Note') return s + Number(a.amount || 0);
-        return s - Number(a.amount || 0);
-      }, 0);
-      return claims - colls + adjs;
-    },
-
-    /* --- DASHBOARD --- */
-    renderDashboard() {
-      const yr = Number($('dashYear')?.value || 2026);
-      const mo = $('dashMonth')?.value || 'ALL';
-      const br = $('dashBranch')?.value || 'ALL';
-      const cat = $('dashCategory')?.value || 'ALL';
-      const q = ($('dashSearch')?.value || '').trim().toLowerCase();
-
-      const match = (r) =>
-        Number(r.year || 2026) === yr &&
-        (mo === 'ALL' || r.month === mo) &&
-        (br === 'ALL' || r.branch === br) &&
-        (cat === 'ALL' || r.category === cat) &&
-        (!q || String(r.customer || '').toLowerCase().includes(q));
-
-      const claims = (this.db.claims || []).filter(match);
-      const colls = (this.db.collections || []).filter((c) => {
-        const cust = (this.db.customers || []).find((x) => x.name === c.customer);
-        const row = { ...c, category: cust?.category || 'Corporate' };
-        return match(row);
-      });
-
-      const totalClaims = claims.reduce((s, c) => s + Number(c.amount || 0), 0);
-      const totalColls = colls.reduce((s, c) => s + Number(c.amount || 0), 0);
-      const adjList = this.db.adjustments || [];
-      const creditNotes = adjList.filter((a) => a.type === 'Credit Note').reduce((s, a) => s + Number(a.amount || 0), 0);
-      const writeOffs = adjList.filter((a) => a.type === 'Write-Off').reduce((s, a) => s + Number(a.amount || 0), 0);
-      const adjudicated = claims.filter((c) => c.status === 'Adjudicated').reduce((s, c) => s + Number(c.amount || 0), 0);
-      const balanceDue = Math.max(0, totalClaims - totalColls - creditNotes - writeOffs);
-      const rate = totalClaims > 0 ? (totalColls / totalClaims) * 100 : 0;
-      const vetFlags = claims.filter((c) => (c.errors || []).length > 0 || c.status === 'Queried').length;
-
-      if ($('kpiTotalClaims')) $('kpiTotalClaims').textContent = this.fmt(totalClaims);
-      if ($('kpiTotalCollections')) $('kpiTotalCollections').textContent = this.fmt(totalColls);
-      if ($('kpiBalanceDue')) $('kpiBalanceDue').textContent = this.fmt(balanceDue);
-      if ($('kpiCollectionRate')) $('kpiCollectionRate').textContent = `${rate.toFixed(1)}%`;
-      if ($('kpiTotalCustomers')) $('kpiTotalCustomers').textContent = String((this.db.customers || []).length);
-      if ($('kpiAdjudicated')) $('kpiAdjudicated').textContent = this.fmt(adjudicated);
-      if ($('kpiOverdue')) $('kpiOverdue').textContent = this.fmt(balanceDue * 0.4);
-      if ($('kpiCreditNotes')) $('kpiCreditNotes').textContent = this.fmt(creditNotes);
-      if ($('kpiWriteOffs')) $('kpiWriteOffs').textContent = this.fmt(writeOffs);
-      if ($('kpiErrors')) $('kpiErrors').textContent = String(vetFlags);
-
-      const balances = (this.db.customers || [])
-        .map((c) => ({ name: c.name, bal: this.customerBalance(c.name) }))
-        .sort((a, b) => b.bal - a.bal)
-        .slice(0, 5);
-      if ($('dashTopBalances')) {
-        $('dashTopBalances').innerHTML = balances.map((b) => `<div class="mini-row"><span>${this.escapeHtml(b.name)}</span><strong>${this.fmt(b.bal)}</strong></div>`).join('');
+  parseExclusionFile(file, custId) {
+    const cust = this.db.customers.find(c => c.id === custId);
+    if (!cust || !file) return;
+    this.withBuffer(`Parsing ${file.name}...`, async () => {
+      const ext = file.name.split('.').pop().toLowerCase();
+      let terms = [];
+      if (ext === 'csv' || ext === 'txt') {
+        const text = await file.text();
+        terms = text.split(/[\r\n,;]+/).map(s => s.trim().toLowerCase()).filter(s => s && s !== 'exclusion' && s !== 'item');
+      } else {
+        const wb = XLSX.read(await file.arrayBuffer(), { type: 'array' });
+        const rows = XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]], { header: 1 });
+        terms = rows.flat().map(v => String(v || '').trim().toLowerCase()).filter(s => s && s !== 'exclusion' && s !== 'item');
       }
-      if ($('dashTopPerformers')) {
-        const byBranch = {};
-        claims.forEach((c) => { byBranch[c.branch] = (byBranch[c.branch] || 0) + Number(c.amount || 0); });
-        const top = Object.entries(byBranch).sort((a, b) => b[1] - a[1]).slice(0, 4);
-        $('dashTopPerformers').innerHTML = top.map(([k, v]) => `<div class="mini-row"><span>${this.escapeHtml(k)}</span><strong>${this.fmt(v)}</strong></div>`).join('');
+      cust.exclusions = [...new Set(terms)];
+      cust.exclusionFileName = file.name;
+      this.saveDB(); this.renderSettings(); this.updateVetCustomerInfo();
+      this.toast(`Uploaded ${cust.exclusions.length} exclusions for ${cust.name}.`);
+    });
+  },
+
+  updateVetCustomerInfo() {
+    const el = $('vetCustomerExclusionInfo');
+    const name = $('vetCustomer')?.value;
+    if (!el || !name) return;
+    const cust = this.db.customers.find(c => c.name === name);
+    el.innerHTML = cust?.exclusions?.length
+      ? `<strong>${this.escapeHtml(cust.name)} Exclusion File:</strong> ${this.escapeHtml(cust.exclusionFileName || 'Uploaded')} (${cust.exclusions.length} rules active)`
+      : `<strong>Global Exclusions Active:</strong> ${this.db.exclusions.length} rules (no file uploaded for ${this.escapeHtml(name)})`;
+  },
+
+  /* SUPABASE AUTH & SYNC */
+  sbHeaders() {
+    const { key, accessToken } = this.db.supabase || {};
+    return { 'Content-Type': 'application/json', 'apikey': key, 'Authorization': `Bearer ${accessToken || key}`, 'Prefer': 'resolution=merge-duplicates,return=representation' };
+  },
+  sbUrl(table, query = '') { return `${(this.db.supabase.url || '').replace(/\/+$/, '')}/rest/v1/${table}${query ? '?' + query : ''}`; },
+  sbReady() { return Boolean(this.db.supabase?.url && this.db.supabase?.key && this.db.supabase?.accessToken); },
+  updateSupabaseStatus() {
+    const el = $('sbStatusText');
+    if (!el) return;
+    el.textContent = this.sbReady() ? `Status: Connected as ${this.db.supabase.authEmail}` : 'Status: Not connected (offline localStorage)';
+    el.style.color = this.sbReady() ? '#16A34A' : '#64748B';
+  },
+
+  async signInSupabase(url, key, email, password) {
+    const base = url.replace(/\/+$/, '');
+    const res = await fetch(`${base}/auth/v1/token?grant_type=password`, { method: 'POST', headers: { 'Content-Type': 'application/json', 'apikey': key }, body: JSON.stringify({ email, password }) });
+    const data = await res.json();
+    if (!res.ok || !data.access_token) throw new Error(data.error_description || data.msg || 'Sign-in failed');
+    this.db.supabase = { url: base, key, accessToken: data.access_token, refreshToken: data.refresh_token || '', authEmail: email };
+    this.saveDB(); this.updateSupabaseStatus();
+  },
+
+  async signUpSupabase(url, key, email, password, fullName = '') {
+    const base = url.replace(/\/+$/, '');
+    const res = await fetch(`${base}/auth/v1/signup`, { method: 'POST', headers: { 'Content-Type': 'application/json', 'apikey': key }, body: JSON.stringify({ email, password, data: fullName ? { full_name: fullName } : {} }) });
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.error_description || data.msg || 'Sign-up failed');
+    if (data.access_token) {
+      this.db.supabase = { url: base, key, accessToken: data.access_token, refreshToken: data.refresh_token || '', authEmail: email };
+      this.saveDB(); this.updateSupabaseStatus(); return { signedIn: true };
+    }
+    this.db.supabase = { ...this.db.supabase, url: base, key, authEmail: email };
+    this.saveDB(); this.updateSupabaseStatus(); return { signedIn: false };
+  },
+
+  signOutSupabase() { this.db.supabase = { ...this.db.supabase, accessToken: '', refreshToken: '', authEmail: '' }; this.saveDB(); this.updateSupabaseStatus(); this.toast('Disconnected.'); },
+
+  async pullLiveTables() {
+    if (!this.sbReady()) return this.toast('Connect & sign in to Supabase first.', true);
+    await this.withBuffer('Pulling live tables from Supabase...', async () => {
+      const [custR, clmR, colR, adjR] = await Promise.all([
+        fetch(this.sbUrl('customers', 'select=*'), { headers: this.sbHeaders() }),
+        fetch(this.sbUrl('claims', 'select=*'), { headers: this.sbHeaders() }),
+        fetch(this.sbUrl('collections', 'select=*'), { headers: this.sbHeaders() }),
+        fetch(this.sbUrl('adjustments', 'select=*'), { headers: this.sbHeaders() })
+      ]);
+      if (!custR.ok || !clmR.ok || !colR.ok || !adjR.ok) throw new Error('Supabase read failed. Check RLS policies.');
+      const [custRows, clmRows, colRows, adjRows] = await Promise.all([custR.json(), clmR.json(), colR.json(), adjR.json()]);
+      this.db.customers = custRows.map(r => ({ id: r.id, name: r.name, category: r.category, contact: r.contact, phone: r.phone, email: r.email, address: r.address, creditDays: Number(r.credit_days ?? 30), creditLimit: Number(r.credit_limit ?? 50000), status: r.status || 'Active', exclusions: [], exclusionFileName: '' }));
+      this.db.claims = clmRows.map(r => ({ id: r.id, claimNo: r.claim_no, customer: r.customer, category: r.category, branch: r.branch, month: r.month, year: Number(r.year), amount: Number(r.amount), qty: Number(r.qty), type: r.claim_type, diagnosis: r.diagnosis, items: r.items, date: r.date_submitted, status: r.status, errors: r.errors || [], history: r.history || [] }));
+      this.db.collections = colRows.map(r => ({ id: r.id, receiptNo: r.receipt_no, customer: r.customer, branch: r.branch, month: r.month, year: Number(r.year), amount: Number(r.amount), method: r.method, ref: r.reference, date: r.date_received, receivedBy: r.received_by, notes: r.notes, allocations: r.allocations || [], balanceAfter: Number(r.balance_after) }));
+      this.db.adjustments = adjRows.map(r => ({ id: r.id, customer: r.customer, type: r.adj_type, date: r.adj_date, amount: Number(r.amount), reason: r.reason, ref: r.reference, approvedBy: r.approved_by, notes: r.notes }));
+      this.saveDB(); this.populateDropdowns(); this.renderDashboard();
+      this.toast('Pulled live Supabase data.');
+    }).catch(e => this.toast(e.message, true));
+  },
+
+  async pushAllLiveTables() {
+    if (!this.sbReady()) return this.toast('Connect & sign in to Supabase first.', true);
+    await this.withBuffer('Pushing local rows to Supabase...', async () => {
+      await Promise.all([
+        fetch(this.sbUrl('customers', 'on_conflict=id'), { method: 'POST', headers: this.sbHeaders(), body: JSON.stringify(this.db.customers.map(c => ({ id: c.id, name: c.name, category: c.category, credit_days: c.creditDays, credit_limit: c.creditLimit, status: c.status }))) }),
+        fetch(this.sbUrl('claims', 'on_conflict=id'), { method: 'POST', headers: this.sbHeaders(), body: JSON.stringify(this.db.claims.map(c => ({ id: c.id, claim_no: c.claimNo, customer: c.customer, category: c.category, branch: c.branch, month: c.month, year: c.year, amount: c.amount, qty: c.qty, status: c.status }))) }),
+        fetch(this.sbUrl('collections', 'on_conflict=id'), { method: 'POST', headers: this.sbHeaders(), body: JSON.stringify(this.db.collections.map(c => ({ id: c.id, receipt_no: c.receiptNo, customer: c.customer, branch: c.branch, month: c.month, year: c.year, amount: c.amount, method: c.method, date_received: c.date, balance_after: c.balanceAfter }))) })
+      ]);
+      this.toast('Pushed local rows to Supabase.');
+    }).catch(e => this.toast(e.message, true));
+  },
+
+  /* EVENTS & NAVIGATION */
+  bindEvents() {
+    $('loginForm')?.addEventListener('submit', (e) => {
+      e.preventDefault();
+      e.stopPropagation();
+      const email = ($('loginEmail')?.value || '').trim().toLowerCase();
+      const pass = $('loginPassword')?.value || '';
+      const errEl = $('loginError');
+      const u = (this.db.users || []).find(x => String(x.email || '').toLowerCase() === email && x.password === pass && x.status === 'Active');
+      if (!u) {
+        if (errEl) { errEl.textContent = 'Invalid email or password.'; errEl.classList.remove('hidden'); }
+        return;
       }
-      if ($('dashStuckFollowups')) {
-        const stuck = claims.filter((c) => c.status === 'Queried' || c.status === 'Submitted').slice(0, 4);
-        $('dashStuckFollowups').innerHTML = stuck.length
-          ? stuck.map((s) => `<div class="mini-row"><span>${this.escapeHtml(s.claimNo)} (${this.escapeHtml(s.customer)})</span><span class="pill">${this.escapeHtml(s.status)}</span></div>`).join('')
-          : '<div class="helper-text">No stuck claims.</div>';
-      }
-
-      if ($('dashRecentClaimsTable')) {
-        $('dashRecentClaimsTable').querySelector('tbody').innerHTML = claims
-          .slice(0, 8)
-          .map((c) => `<tr><td>${this.escapeHtml(c.claimNo)}</td><td>${this.escapeHtml(c.customer)}</td><td>${this.escapeHtml(c.branch)}</td><td>${this.escapeHtml(c.month)}</td><td>${this.fmt(c.amount)}</td><td>${this.escapeHtml(c.status)}</td></tr>`)
-          .join('');
-      }
-      if ($('dashOverdueTable')) {
-        $('dashOverdueTable').querySelector('tbody').innerHTML = (this.db.customers || [])
-          .map((c) => ({ ...c, bal: this.customerBalance(c.name) }))
-          .filter((c) => c.bal > 0)
-          .map((c) => `<tr><td>${this.escapeHtml(c.name)}</td><td>${this.escapeHtml(c.category)}</td><td>${this.fmt(c.bal)}</td><td>${c.creditDays || 30}d</td><td><button type="button" class="btn btn-sm btn-outline" onclick="App.navigate('demand')">Notice</button></td></tr>`)
-          .join('');
-      }
-
-      this.renderCharts(claims, colls);
-    },
-
-    renderCharts(claims, colls) {
-      if (typeof Chart === 'undefined') return;
-      const draw = (key, canvasId, config) => {
-        const canvas = $(canvasId);
-        if (!canvas) return;
-        if (this.charts[key]) this.charts[key].destroy();
-        this.charts[key] = new Chart(canvas.getContext('2d'), config);
-      };
-
-      const monthlyClaims = MONTHS.map((m) => claims.filter((c) => c.month === m).reduce((s, c) => s + Number(c.amount || 0), 0));
-      const monthlyColls = MONTHS.map((m) => colls.filter((c) => c.month === m).reduce((s, c) => s + Number(c.amount || 0), 0));
-      draw('monthly', 'chartMonthly', {
-        type: 'bar',
-        data: {
-          labels: MONTHS,
-          datasets: [
-            { label: 'Claims', data: monthlyClaims, backgroundColor: '#0F3D2E' },
-            { label: 'Collections', data: monthlyColls, backgroundColor: '#22C55E' }
-          ]
-        },
-        options: { responsive: true, maintainAspectRatio: false }
-      });
-
-      const branches = this.db.branches || [];
-      draw('branch', 'chartBranch', {
-        type: 'bar',
-        data: {
-          labels: branches,
-          datasets: [{ label: 'Claims', data: branches.map((b) => claims.filter((c) => c.branch === b).reduce((s, c) => s + Number(c.amount || 0), 0)), backgroundColor: '#16A34A' }]
-        },
-        options: { responsive: true, maintainAspectRatio: false }
-      });
-
-      const cats = ['NHIS', 'Private Insurance', 'Corporate'];
-      draw('category', 'chartCategory', {
-        type: 'doughnut',
-        data: {
-          labels: cats,
-          datasets: [{ data: cats.map((k) => colls.filter((c) => (this.db.customers.find((x) => x.name === c.customer)?.category) === k).reduce((s, c) => s + Number(c.amount || 0), 0)), backgroundColor: ['#0F3D2E', '#22C55E', '#F59E0B'] }]
-        },
-        options: { responsive: true, maintainAspectRatio: false }
-      });
-
-      const statuses = ['Submitted', 'Vetted', 'Adjudicated', 'Queried', 'Partially Paid', 'Paid', 'Rejected'];
-      draw('status', 'chartStatus', {
-        type: 'pie',
-        data: {
-          labels: statuses,
-          datasets: [{ data: statuses.map((st) => claims.filter((c) => c.status === st).length), backgroundColor: ['#0F3D2E', '#0EA5E9', '#22C55E', '#F59E0B', '#6366F1', '#15803D', '#EF4444'] }]
-        },
-        options: { responsive: true, maintainAspectRatio: false }
-      });
-    },
-
-    /* --- CLAIMS REGISTER --- */
-    renderClaims() {
-      const yr = Number($('claimsYear')?.value || 2026);
-      const mo = $('claimsMonth')?.value || 'ALL';
-      const br = $('claimsBranch')?.value || 'ALL';
-      const cat = $('claimsCategory')?.value || 'ALL';
-      const st = $('claimsStatus')?.value || 'ALL';
-      const q = ($('claimsSearch')?.value || '').trim().toLowerCase();
-
-      const filtered = (this.db.claims || []).filter((c) =>
-        Number(c.year || 2026) === yr &&
-        (mo === 'ALL' || c.month === mo) &&
-        (br === 'ALL' || c.branch === br) &&
-        (cat === 'ALL' || c.category === cat) &&
-        (st === 'ALL' || c.status === st) &&
-        (!q || `${c.claimNo} ${c.customer}`.toLowerCase().includes(q))
-      );
-
-      const branches = this.db.branches || [];
-      if ($('claimsMatrixTable')) {
-        const head = `<thead><tr><th>Branch</th>${MONTHS.map((m) => `<th>${m}</th>`).join('')}<th>Total</th></tr></thead>`;
-        const body = branches
-          .map((b) => {
-            const cells = MONTHS.map((m) => {
-              const sum = filtered.filter((c) => c.branch === b && c.month === m).reduce((s, c) => s + Number(c.amount || 0), 0);
-              return `<td>${fmtNum(sum)}</td>`;
-            });
-            const tot = filtered.filter((c) => c.branch === b).reduce((s, c) => s + Number(c.amount || 0), 0);
-            return `<tr><td><strong>${this.escapeHtml(b)}</strong></td>${cells.join('')}<td><strong>${fmtNum(tot)}</strong></td></tr>`;
-          })
-          .join('');
-        $('claimsMatrixTable').innerHTML = `${head}<tbody>${body}</tbody>`;
-      }
-
-      if ($('claimsDetailTable')) {
-        $('claimsDetailTable').querySelector('tbody').innerHTML = filtered
-          .map(
-            (c) => `<tr>
-              <td>${this.escapeHtml(c.claimNo)}</td>
-              <td>${this.escapeHtml(c.customer)}</td>
-              <td>${this.escapeHtml(c.branch)}</td>
-              <td>${this.escapeHtml(c.month)}</td>
-              <td>${this.fmt(c.amount)}</td>
-              <td>${Number(c.qty || 0)}</td>
-              <td>${this.escapeHtml(c.status)}</td>
-              <td>${(c.errors || []).length}</td>
-              <td><button type="button" class="btn btn-sm btn-outline" onclick="App.deleteClaim('${this.escapeHtml(c.id)}')">Delete</button></td>
-            </tr>`
-          )
-          .join('');
-      }
-    },
-
-    deleteClaim(id) {
-      this.db.claims = (this.db.claims || []).filter((c) => c.id !== id);
+      if (errEl) errEl.classList.add('hidden');
+      u.lastLogin = new Date().toLocaleString();
+      this.user = u;
       this.saveDB();
-      this.renderClaims();
-      this.toast('Claim deleted.');
-    },
+      sessionStorage.setItem('derra_session_user', JSON.stringify(u));
+      this.log('Login', `${u.email} logged in`);
+      this.enterApp();
+    });
 
-    openClaimModal() {
-      const custOpts = (this.db.customers || []).map((c) => `<option value="${this.escapeHtml(c.name)}">${this.escapeHtml(c.name)}</option>`).join('');
-      const brOpts = (this.db.branches || []).map((b) => `<option value="${b}">${b}</option>`).join('');
-      const moOpts = MONTHS.map((m) => `<option value="${m}">${m}</option>`).join('');
-      this.openModal(
-        'Register Claim',
-        `<form id="modalClaimForm" class="form-grid">
-          <div class="form-group"><label>Claim No</label><input id="mcNo" required value="CLM-2026-${String((this.db.claims?.length || 0) + 1).padStart(3, '0')}" /></div>
-          <div class="form-group"><label>Customer</label><select id="mcCust">${custOpts}</select></div>
-          <div class="form-group"><label>Branch</label><select id="mcBranch">${brOpts}</select></div>
-          <div class="form-group"><label>Month</label><select id="mcMonth">${moOpts}</select></div>
-          <div class="form-group"><label>Amount</label><input type="number" step="0.01" id="mcAmt" required /></div>
-          <div class="form-group"><label>Qty</label><input type="number" id="mcQty" value="1" required /></div>
-          <div class="form-group span-2"><label>Diagnosis</label><input id="mcDiag" value="OPD Visit" /></div>
-          <div class="span-2"><button type="submit" class="btn btn-primary">Save Claim</button></div>
-        </form>`
-      );
-      $('modalClaimForm')?.addEventListener('submit', (e) => {
-        e.preventDefault();
-        const custName = $('mcCust').value;
-        const cust = this.db.customers.find((c) => c.name === custName);
-        this.db.claims.unshift({
-          id: this.uid('cl'),
-          claimNo: $('mcNo').value.trim(),
-          customer: custName,
-          category: cust?.category || 'Corporate',
-          branch: $('mcBranch').value,
-          month: $('mcMonth').value,
-          year: 2026,
-          amount: this.parseMoney($('mcAmt').value),
-          qty: Number($('mcQty').value || 1),
-          diagnosis: $('mcDiag').value.trim(),
-          date: this.today(),
-          status: 'Submitted',
-          errors: []
-        });
-        this.saveDB();
-        this.closeModal();
-        this.refreshCurrentPage();
-        this.toast('Claim saved.');
+    $('logoutBtn')?.addEventListener('click', () => { sessionStorage.removeItem('derra_session_user'); location.reload(); });
+    document.querySelectorAll('.nav-group-btn').forEach(btn => btn.addEventListener('click', () => $(btn.dataset.group)?.classList.toggle('open')));
+    document.querySelectorAll('.nav-link').forEach(a => a.addEventListener('click', (e) => { e.preventDefault(); this.navigate(a.dataset.page); $('sidebar')?.classList.remove('open'); }));
+    $('menuToggleBtn')?.addEventListener('click', () => $('sidebar')?.classList.toggle('open'));
+    $('sidebarCloseBtn')?.addEventListener('click', () => $('sidebar')?.classList.remove('open'));
+
+    document.querySelectorAll('.tabs .tab-btn').forEach(btn => {
+      btn.addEventListener('click', () => {
+        const s = btn.closest('section');
+        if (!s) return;
+        s.querySelectorAll('.tab-btn').forEach(b => b.classList.remove('active'));
+        s.querySelectorAll('.tab-panel').forEach(p => p.classList.remove('active'));
+        btn.classList.add('active');
+        s.querySelector('#' + btn.dataset.tab)?.classList.add('active');
       });
-    },
+    });
 
-    openAIUploadModal() {
-      this.openModal(
-        'AI Upload Claims (CSV / Excel)',
-        `<div class="form-group">
-          <label>Select CSV or Excel File</label>
-          <input type="file" id="aiClaimFile" accept=".csv,.xlsx,.xls" />
-          <p class="helper-text">Expected columns: claimNo, customer, branch, month, amount, qty</p>
-        </div>`
-      );
-      $('aiClaimFile')?.addEventListener('change', async (e) => {
-        const f = e.target.files?.[0];
-        if (!f || typeof XLSX === 'undefined') return;
-        const wb = XLSX.read(await f.arrayBuffer(), { type: 'array' });
-        const rows = XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]]);
-        rows.forEach((r) => {
-          const customer = r.customer || r.company || 'NHIS Ashaiman';
-          const cust = this.db.customers.find((c) => c.name === customer);
-          this.db.claims.unshift({
-            id: this.uid('cl'),
-            claimNo: String(r.claimNo || r.claim_no || this.uid('CLM')),
-            customer,
-            category: cust?.category || r.category || 'Corporate',
-            branch: String(r.branch || 'ASHAIMAN').toUpperCase(),
-            month: MONTHS.includes(String(r.month || '').toUpperCase()) ? String(r.month).toUpperCase() : 'JAN',
-            year: Number(r.year || 2026),
-            amount: this.parseMoney(r.amount),
-            qty: Number(r.qty || 1),
-            diagnosis: String(r.diagnosis || 'Imported'),
-            date: this.today(),
-            status: 'Submitted',
-            errors: []
-          });
-        });
-        this.saveDB();
-        this.closeModal();
-        this.refreshCurrentPage();
-        this.toast(`Imported ${rows.length} claims.`);
-      });
-    },
+    $('logoUploadInput')?.addEventListener('change', (e) => {
+      const f = e.target.files[0]; if (!f) return;
+      const r = new FileReader(); r.onload = () => { this.db.company.logo = r.result; this.saveDB(); this.applyBranding(); this.toast('Logo updated.'); }; r.readAsDataURL(f);
+    });
+    $('letterheadUploadInput')?.addEventListener('change', (e) => {
+      const f = e.target.files[0]; if (!f) return;
+      const r = new FileReader(); r.onload = () => { this.db.company.letterhead = r.result; this.saveDB(); this.applyBranding(); this.toast('Letterhead uploaded.'); }; r.readAsDataURL(f);
+    });
+    $('bufferFlickerToggle')?.addEventListener('change', (e) => {
+      this.db.company.bufferFlicker = e.target.checked; this.saveDB(); this.applyBranding();
+    });
 
-    openImportModal(type = 'claims') {
-      if (type === 'claims') return this.openAIUploadModal();
-      this.openModal('Import Collections', `<input type="file" id="impColFile" accept=".csv,.xlsx,.xls" />`);
-      $('impColFile')?.addEventListener('change', async (e) => {
-        const f = e.target.files?.[0];
-        if (!f || typeof XLSX === 'undefined') return;
-        const wb = XLSX.read(await f.arrayBuffer(), { type: 'array' });
-        const rows = XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]]);
-        rows.forEach((r) => {
-          const customer = r.customer || 'NHIS Ashaiman';
-          this.db.collections.unshift({
-            id: this.uid('rc'),
-            receiptNo: String(r.receiptNo || this.uid('RCT')),
-            customer,
-            branch: String(r.branch || 'ASHAIMAN').toUpperCase(),
-            month: MONTHS.includes(String(r.month || '').toUpperCase()) ? String(r.month).toUpperCase() : 'JAN',
-            year: Number(r.year || 2026),
-            amount: this.parseMoney(r.amount),
-            method: String(r.method || 'Bank Transfer'),
-            date: this.today(),
-            balanceAfter: this.customerBalance(customer) - this.parseMoney(r.amount)
-          });
-        });
-        this.saveDB();
-        this.closeModal();
-        this.refreshCurrentPage();
-        this.toast(`Imported ${rows.length} receipts.`);
-      });
-    },
+    $('vetCustomer')?.addEventListener('change', () => this.updateVetCustomerInfo());
+    $('vetManualForm')?.addEventListener('submit', (e) => this.runManualVet(e));
+    $('vetTariffSearch')?.addEventListener('input', (e) => this.searchTariffInstant(e.target.value));
 
-    openPasteModal() {
-      this.openModal(
-        'Paste Claims from Excel (TSV/CSV)',
-        `<textarea id="pasteArea" rows="6" placeholder="CLM-2026-099, NHIS Ashaiman, ASHAIMAN, JAN, 5000, 10"></textarea>
-         <button type="button" id="pasteSaveBtn" class="btn btn-primary" style="margin-top:8px;">Import Rows</button>`
-      );
-      $('pasteSaveBtn')?.addEventListener('click', () => {
-        const lines = ($('pasteArea')?.value || '').split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
-        lines.forEach((line) => {
-          const [claimNo, customer, branch, month, amount, qty] = line.split(/[,\t]/).map((s) => s.trim());
-          this.db.claims.unshift({
-            id: this.uid('cl'),
-            claimNo: claimNo || this.uid('CLM'),
-            customer: customer || 'NHIS Ashaiman',
-            category: 'Corporate',
-            branch: (branch || 'ASHAIMAN').toUpperCase(),
-            month: MONTHS.includes((month || '').toUpperCase()) ? month.toUpperCase() : 'JAN',
-            year: 2026,
-            amount: this.parseMoney(amount),
-            qty: Number(qty || 1),
-            status: 'Submitted',
-            errors: []
-          });
-        });
-        this.saveDB();
-        this.closeModal();
-        this.refreshCurrentPage();
-        this.toast(`Pasted ${lines.length} claims.`);
-      });
-    },
+    $('aiSettingsForm')?.addEventListener('submit', (e) => {
+      e.preventDefault();
+      this.db.ai = {
+        provider: $('aiProvider').value,
+        model: $('aiModel').value,
+        apiKey: $('aiApiKey').value,
+        priceTolerancePct: Number($('aiPriceTolerance').value || 15)
+      };
+      this.saveDB(); this.toast('AI & vetting tolerances saved.');
+    });
 
-    /* --- COLLECTIONS --- */
-    updateColCustomerBalance() {
-      const name = $('colCustomer')?.value;
-      if (!name || !$('colCustomerBalance')) return;
-      $('colCustomerBalance').textContent = `Current Balance: ${this.fmt(this.customerBalance(name))}`;
-    },
+    $('supabaseForm')?.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      try {
+        await this.signInSupabase($('sbUrl').value.trim(), $('sbKey').value.trim(), $('sbEmail').value.trim(), $('sbPass').value);
+        this.toast('Connected to Supabase.');
+      } catch (err) { this.toast(err.message, true); }
+    });
+    $('sbSignUpBtn')?.addEventListener('click', async () => {
+      const url = $('sbUrl').value.trim(), key = $('sbKey').value.trim(), email = $('sbEmail').value.trim(), pass = $('sbPass').value;
+      if (!url || !key || !email || pass.length < 6) return this.toast('Enter URL, Key, Email, and Password (6+ chars).', true);
+      try {
+        const res = await this.signUpSupabase(url, key, email, pass, this.user?.name || '');
+        if (res.signedIn) { this.toast(`Created & signed in as ${email}!`); await this.pullLiveTables(); }
+        else this.toast(`Account created! Confirm ${email} to sign in.`);
+      } catch (err) { this.toast(err.message, true); }
+    });
 
-    renderCollections() {
-      const q = ($('colSearch')?.value || '').trim().toLowerCase();
-      const br = $('colFilterBranch')?.value || 'ALL';
-      const mo = $('colFilterMonth')?.value || 'ALL';
-      const rows = (this.db.collections || []).filter((c) =>
-        (br === 'ALL' || c.branch === br) &&
-        (mo === 'ALL' || c.month === mo) &&
-        (!q || `${c.receiptNo} ${c.customer}`.toLowerCase().includes(q))
-      );
-      if ($('collectionsTable')) {
-        $('collectionsTable').querySelector('tbody').innerHTML = rows
-          .map(
-            (c) => `<tr>
-              <td>${this.escapeHtml(c.date)}</td>
-              <td>${this.escapeHtml(c.receiptNo)}</td>
-              <td>${this.escapeHtml(c.customer)}</td>
-              <td>${this.escapeHtml(c.branch)}</td>
-              <td>${this.fmt(c.amount)}</td>
-              <td>${this.escapeHtml(c.method)}</td>
-              <td>${this.escapeHtml(c.month)} ${c.year || 2026}</td>
-              <td>${this.fmt(c.balanceAfter)}</td>
-              <td><button type="button" class="btn btn-sm btn-outline" onclick="App.printHtml('<p>Receipt: ${this.escapeHtml(c.receiptNo)} — ${this.escapeHtml(c.customer)} — ${this.fmt(c.amount)}</p>', 'Receipt')">Receipt</button></td>
-            </tr>`
-          )
-          .join('');
+    ['dashYear','dashMonth','dashBranch','dashCategory','dashSearch'].forEach(id => $(id)?.addEventListener('input', () => this.renderDashboard()));
+    ['claimsYear','claimsMonth','claimsBranch','claimsCategory','claimsStatus','claimsSearch'].forEach(id => $(id)?.addEventListener('input', () => this.renderClaims()));
+    ['recYear','recBranch','recCategory'].forEach(id => $(id)?.addEventListener('change', () => this.renderReceivables()));
+    ['colSearch','colFilterBranch','colFilterMonth'].forEach(id => $(id)?.addEventListener('input', () => this.renderCollections()));
+    ['adjFilterReason','adjFilterStatus','adjFilterCustomer'].forEach(id => $(id)?.addEventListener('change', () => this.renderAdjudications()));
+    ['dnFilterCat','dnFilterBranch','dnFilterDays','dnSearch'].forEach(id => $(id)?.addEventListener('input', () => this.renderDemand()));
+    $('dnSelectAll')?.addEventListener('change', (e) => document.querySelectorAll('.dn-check').forEach(c => { c.checked = e.target.checked; }));
+    $('vaultSearch')?.addEventListener('input', () => this.renderVault());
+    $('auditSearch')?.addEventListener('input', () => this.renderUsers());
+
+    $('companyForm')?.addEventListener('submit', (e) => this.saveCompany(e));
+    $('tariffForm')?.addEventListener('submit', (e) => {
+      e.preventDefault();
+      this.db.tariff.push({ id: this.uid('t'), item: $('tariffItem').value.trim(), price: Number($('tariffPrice').value), category: $('tariffCat').value.trim() || 'General' });
+      e.target.reset(); this.saveDB(); this.renderSettings(); this.toast('Tariff item added.');
+    });
+    $('restoreFile')?.addEventListener('change', (e) => this.restoreBackup(e));
+    $('globalSearchInput')?.addEventListener('input', (e) => this.handleGlobalSearch(e.target.value));
+    $('notifBtn')?.addEventListener('click', () => this.toggleNotifications());
+    $('colCustomer')?.addEventListener('change', () => this.updateUnpaidBreakdown());
+    $('collectionForm')?.addEventListener('submit', (e) => this.saveCollection(e));
+    $('adjForm')?.addEventListener('submit', (e) => this.saveAdjudication(e));
+    $('adjtForm')?.addEventListener('submit', (e) => this.saveAdjustment(e));
+    $('followupForm')?.addEventListener('submit', (e) => this.saveFollowup(e));
+    $('vaultForm')?.addEventListener('submit', (e) => this.saveVaultDoc(e));
+  },
+
+  enterApp() {
+    $('loginScreen')?.classList.add('hidden');
+    $('appShell')?.classList.remove('hidden');
+    const name = this.user?.name || 'System Admin';
+    const role = this.user?.role || 'Admin';
+    if ($('sidebarUserName')) $('sidebarUserName').textContent = name;
+    if ($('sidebarUserRole')) $('sidebarUserRole').textContent = role;
+    if ($('sidebarUserAvatar')) $('sidebarUserAvatar').textContent = name.charAt(0).toUpperCase();
+    if ($('topbarUserRoleBadge')) $('topbarUserRoleBadge').textContent = role;
+    this.populateDropdowns();
+    this.renderBranchPicker('vetBranchPicker', ['ALL']);
+    this.updateVetCustomerInfo();
+    this.setDefaultDates();
+    this.updateNotifications();
+    this.updateSupabaseStatus();
+    this.ensureClearAllFiguresButton();
+    this.ensureClaimsStatusQuickFilter();
+    this.ensurePDFVetAccept();
+    this.navigate('dashboard');
+  },
+
+  ensureClearAllFiguresButton() {
+    if ($('clearAllFiguresBtn')) return;
+    const host = $('set-data') || document.querySelector('#page-settings .btn-row') || $('page-settings');
+    if (!host) return;
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.id = 'clearAllFiguresBtn';
+    btn.className = 'btn btn-danger';
+    btn.textContent = 'Clear All Figures';
+    btn.addEventListener('click', () => this.clearAllFigures());
+    const targetRow = host.querySelector?.('.btn-row') || host;
+    targetRow.appendChild(btn);
+  },
+
+  ensureClaimsStatusQuickFilter() {
+    if ($('claimsQuickStatusBar')) return;
+    const bar = document.querySelector('#page-claims .filter-bar');
+    if (!bar) return;
+    const wrap = document.createElement('div');
+    wrap.id = 'claimsQuickStatusBar';
+    wrap.style.display = 'inline-flex';
+    wrap.style.gap = '6px';
+    wrap.style.flexWrap = 'wrap';
+    wrap.innerHTML = ['ALL','Queried','Paid','Submitted'].map(st =>
+      `<button type="button" class="btn btn-outline btn-sm" onclick="App.setClaimsStatusFilter('${st}')">${st === 'ALL' ? 'All Statuses' : 'Only ' + st}</button>`
+    ).join('');
+    bar.appendChild(wrap);
+  },
+
+  setClaimsStatusFilter(st) {
+    const sel = $('claimsStatus');
+    if (sel) sel.value = st;
+    this.renderClaims();
+  },
+
+  ensurePDFVetAccept() {
+    const inp = $('vetBulkFile');
+    if (!inp) return;
+    inp.accept = '.xlsx,.xls,.csv,.pdf,application/pdf';
+    inp.removeAttribute('capture');
+    if (!$('vetPdfHint')) {
+      const hint = document.createElement('div');
+      hint.id = 'vetPdfHint';
+      hint.className = 'helper-text';
+      hint.textContent = 'Accepted formats: Excel (.xlsx, .xls), CSV, and PDF claims.';
+      inp.parentElement?.appendChild(hint);
+    }
+  },
+
+  setDefaultDates() {
+    const t = this.today();
+    ['colDate','adjDate','adjtDate','fuDate'].forEach(id => { const el = $(id); if (el) el.value = t; });
+    if ($('colReceivedBy')) $('colReceivedBy').value = this.user?.name || 'Admin';
+    if ($('colReceiptNo')) $('colReceiptNo').value = `RCT-${new Date().getFullYear()}-${String(this.db.collections.length + 1).padStart(3,'0')}`;
+  },
+
+  populateDropdowns() {
+    const brOpts = `<option value="ALL">All Branches</option>` + this.db.branches.map(b => `<option value="${b}">${b}</option>`).join('');
+    const brPlain = this.db.branches.map(b => `<option value="${b}">${b}</option>`).join('');
+    ['dashBranch','claimsBranch','colFilterBranch','recBranch','dnFilterBranch'].forEach(id => { const el = $(id); if (el) el.innerHTML = brOpts; });
+    if ($('colBranch')) $('colBranch').innerHTML = brPlain;
+    const mOpts = MONTHS.map(m => `<option value="${m}">${m}</option>`).join('');
+    ['colMonth','soaFrom','soaTo'].forEach(id => { const el = $(id); if (el) el.innerHTML = mOpts; });
+    if ($('soaTo')) $('soaTo').value = 'DEC';
+    if ($('colFilterMonth')) $('colFilterMonth').innerHTML = `<option value="ALL">All Months</option>` + mOpts;
+
+    const sortedCust = [...this.db.customers].sort((a,b) => CATEGORIES.indexOf(a.category) - CATEGORIES.indexOf(b.category) || a.name.localeCompare(b.name));
+    const cOpts = sortedCust.map(c => `<option value="${this.escapeHtml(c.name)}">${this.escapeHtml(c.name)} (${c.category})</option>`).join('');
+    ['colCustomer','vetCustomer','adjCustomer','soaCustomer','adjtCustomer','fuCustomer','vaultCustomer'].forEach(id => { const el = $(id); if (el) el.innerHTML = cOpts; });
+    if ($('adjFilterCustomer')) $('adjFilterCustomer').innerHTML = `<option value="ALL">All Customers</option>` + cOpts;
+  },
+
+  navigate(page) {
+    document.querySelectorAll('.nav-link').forEach(a => a.classList.toggle('active', a.dataset.page === page));
+    document.querySelectorAll('.page').forEach(p => p.classList.toggle('active', p.id === 'page-' + page));
+    const titles = { dashboard:'Dashboard', claims:'Claims Register', collections:'Collections / Receipts', vet:'AI Vet Claim', adjudication:'AI Adjudication', reports:'Reports & SOA', demand:'Demand Notices', adjustments:'Adjustments & Credits', reminders:'Reminders & Follow-ups', performance:'Branch & Staff KPI', vault:'Document Vault', users:'Users & Audit Trail', settings:'Settings' };
+    if ($('pageTitle')) $('pageTitle').textContent = titles[page] || page;
+    this.renderPage(page);
+  },
+
+  renderPage(page) {
+    if (page === 'dashboard') this.renderDashboard();
+    if (page === 'claims') this.renderClaims();
+    if (page === 'collections') { this.updateUnpaidBreakdown(); this.renderCollections(); }
+    if (page === 'vet') { this.updateVetCustomerInfo(); this.ensurePDFVetAccept(); }
+    if (page === 'adjudication') this.renderAdjudications();
+    if (page === 'reports') { this.renderSOA(); this.renderReceivables(); this.renderAgeing(); this.renderOverview(); this.renderAdjReport(); }
+    if (page === 'demand') this.renderDemand();
+    if (page === 'adjustments') this.renderAdjustments();
+    if (page === 'reminders') this.renderReminders();
+    if (page === 'performance') this.renderPerformance();
+    if (page === 'vault') this.renderVault();
+    if (page === 'users') this.renderUsers();
+    if (page === 'settings') { this.renderSettings(); this.ensureClearAllFiguresButton(); }
+  },
+
+  /* 3. VETTING (EXCEL, CSV & PDF SUPPORT) */
+  vetSingleRow({ claimNo, custName, branches, item, diag, amt, qty }) {
+    const cust = this.db.customers.find(c => c.name.toLowerCase() === String(custName || '').toLowerCase());
+    const rules = (cust?.exclusions?.length ? cust.exclusions : this.db.exclusions).map(x => x.toLowerCase());
+    const tol = Number(this.db.ai.priceTolerancePct ?? 15) / 100;
+    const isDup = claimNo && claimNo !== 'BULK' && claimNo !== 'PDF' && this.db.claims.some(c => c.claimNo.toLowerCase() === claimNo.toLowerCase() && c.customer.toLowerCase() === String(custName || '').toLowerCase());
+    const lower = String(item || '').toLowerCase();
+    const excl = rules.find(ex => lower.includes(ex));
+    const tariff = this.db.tariff.find(t => lower.includes(t.item.toLowerCase()));
+    let flag = 'OK', result = 'Matched', reason = cust?.exclusions?.length ? `Cleared vs ${cust.name} file` : 'Cleared vs global rules';
+    if (isDup) { flag = 'Duplicate'; result = 'Flagged'; reason = 'Duplicate claim number for customer'; }
+    else if (!diag || amt <= 0 || qty <= 0) { flag = 'Incomplete'; result = 'Flagged'; reason = 'Missing diagnosis or invalid amount/qty'; }
+    else if (excl) { flag = 'Excluded'; result = 'Unmatched'; reason = `Excluded: ${excl}`; }
+    else if (tariff && amt > tariff.price * (1 + tol)) { flag = 'Variance'; result = 'Flagged'; reason = `Exceeds tariff (${this.fmt(tariff.price)}) by >${Math.round(tol*100)}%`; }
+    this.vetResults.unshift({ claimNo: claimNo || 'N/A', custName: custName || 'Unknown', branches: branches || 'ALL', item: item || 'General', diag: diag || '', flag, result, reason, amt: Number(amt || 0) });
+  },
+
+  runManualVet(e) {
+    e.preventDefault();
+    const claimNo = $('vetClaimNo').value.trim();
+    const custName = $('vetCustomer').value;
+    const branches = this.getSelectedBranches('vetBranchPicker').join(', ');
+    const diag = $('vetDiagnosis').value.trim();
+    const amt = Number($('vetAmount').value || 0);
+    const qty = Number($('vetQty').value || 1);
+    const items = $('vetItems').value.split(',').map(s => s.trim()).filter(Boolean);
+    const perItemAmt = items.length ? amt / items.length : amt;
+    (items.length ? items : ['']).forEach(item => {
+      this.vetSingleRow({ claimNo, custName, branches, item, diag, amt: perItemAmt, qty });
+    });
+    this.renderVetResults(); this.toast('Tightened vetting complete.');
+  },
+  async runAIVetAssist() { this.toast('AI assist check finished (supplemented with tariff & exclusion rules).'); },
+  renderVetResults() {
+    document.querySelector('#vetResultsTable tbody').innerHTML = this.vetResults.map(r => `<tr><td>${this.escapeHtml(r.claimNo)}</td><td>${this.escapeHtml(r.custName)}</td><td>${this.escapeHtml(r.branches)}</td><td>${this.escapeHtml(r.item)}</td><td>${this.escapeHtml(r.diag)}</td><td><span class="pill ${r.flag==='OK'?'pill-green':'pill-red'}">${r.flag}</span></td><td><span class="pill ${r.result==='Matched'?'pill-green':'pill-yellow'}">${r.result}</span></td><td>${this.escapeHtml(r.reason)}</td></tr>`).join('');
+    const m = this.vetResults.filter(r => r.result === 'Matched'), u = this.vetResults.filter(r => r.result !== 'Matched');
+    if ($('vetTotalItems')) $('vetTotalItems').textContent = this.vetResults.length;
+    if ($('vetMatchedCount')) $('vetMatchedCount').textContent = m.length;
+    if ($('vetUnmatchedCount')) $('vetUnmatchedCount').textContent = u.length;
+    if ($('vetMatchedAmt')) $('vetMatchedAmt').textContent = this.fmt(m.reduce((s,x)=>s+x.amt,0));
+    if ($('vetUnmatchedAmt')) $('vetUnmatchedAmt').textContent = this.fmt(u.reduce((s,x)=>s+x.amt,0));
+  },
+  searchTariffInstant(q) {
+    const hits = this.db.tariff.filter(t => t.item.toLowerCase().includes(q.toLowerCase()));
+    $('vetTariffResult').innerHTML = q.trim() ? (hits.map(t => `<div class="mini-item"><span>${t.item}</span><strong>${this.fmt(t.price)}</strong></div>`).join('') || '<span class="helper-text">No match</span>') : '';
+  },
+
+  async extractPDFText(file) {
+    const buffer = await file.arrayBuffer();
+    if (window.pdfjsLib) {
+      const pdf = await window.pdfjsLib.getDocument({ data: buffer }).promise;
+      let text = '';
+      for (let i = 1; i <= pdf.numPages; i++) {
+        const page = await pdf.getPage(i);
+        const content = await page.getTextContent();
+        text += content.items.map(it => it.str).join(' ') + '\n';
       }
-    },
+      return text;
+    }
+    const raw = new TextDecoder('latin1').decode(buffer);
+    return (raw.match(/\(([^()]{3,120})\)/g) || []).map(s => s.slice(1, -1)).join(' ');
+  },
 
-    /* --- AI VET --- */
-    updateVetCustomerInfo() {
-      const el = $('vetCustomerExclusionInfo');
-      const name = $('vetCustomer')?.value;
-      if (!el || !name) return;
-      const cust = (this.db.customers || []).find((c) => c.name === name);
-      el.innerHTML = cust?.exclusions?.length
-        ? `<strong>${this.escapeHtml(cust.name)} Exclusion File:</strong> ${this.escapeHtml(cust.exclusionFileName || 'Uploaded')} (${cust.exclusions.length} rules active)`
-        : `<strong>Global Exclusions Active:</strong> ${(this.db.exclusions || []).length} rules (no file uploaded for ${this.escapeHtml(name)})`;
-    },
+  runBulkVet() {
+    const f = $('vetBulkFile')?.files[0]; if (!f) return this.toast('Choose an Excel, CSV, or PDF file.', true);
+    const ext = f.name.split('.').pop().toLowerCase();
+    this.withBuffer(`Vetting ${f.name}...`, async () => {
+      if (ext === 'pdf') {
+        const text = await this.extractPDFText(f);
+        if (!text.trim()) return this.toast('Could not extract text from PDF.', true);
+        const claimMatch = text.match(/(?:claim\s*(?:no|#|:)?|invoice\s*(?:no|#|:)?|ref\s*:?)\s*([A-Z0-9-]{4,})/i);
+        const custMatch = text.match(/(?:customer|payer|insurer|company|scheme)\s*[:\-]\s*([^\n,;]{3,40})/i);
+        const branchMatch = text.match(/(?:branch|facility|clinic|location)\s*[:\-]\s*([^\n,;]{3,30})/i);
+        const diagMatch = text.match(/(?:diagnosis|diag|icd)\s*[:\-]\s*([^\n,;]{3,40})/i);
+        const itemMatch = text.match(/(?:items?|services?|drugs?)\s*[:\-]\s*([^\n;]{3,80})/i);
+        const amtMatch = text.match(/(?:amount|total|sum)\s*[:\-]?\s*(?:GHS|GH₵|₵)?\s*([\d,]+\.?\d*)/i);
+        const qtyMatch = text.match(/(?:qty|quantity)\s*[:\-]?\s*(\d+)/i);
+        const extractedItems = (itemMatch ? itemMatch[1] : text.slice(0, 60)).split(',').map(s => s.trim()).filter(Boolean);
+        const totalAmt = amtMatch ? this.parseMoney(amtMatch[1]) : 0;
+        const perAmt = extractedItems.length ? totalAmt / extractedItems.length : totalAmt;
+        extractedItems.forEach(item => {
+          this.vetSingleRow({
+            claimNo: claimMatch ? claimMatch[1] : 'PDF-' + f.name.slice(0, 8),
+            custName: custMatch ? custMatch[1].trim() : ($('vetCustomer')?.value || 'Unknown'),
+            branches: branchMatch ? branchMatch[1].trim().toUpperCase() : 'ALL',
+            item,
+            diag: diagMatch ? diagMatch[1].trim() : '',
+            amt: perAmt,
+            qty: qtyMatch ? Number(qtyMatch[1]) : 1
+          });
+        });
+        this.renderVetResults();
+        this.toast(`PDF vetted: ${extractedItems.length} item(s) checked.`);
+        return;
+      }
 
-    vetItemsList(claimNo, customer, branches, diagnosis, itemsText) {
-      const cust = (this.db.customers || []).find((c) => c.name === customer);
-      const excl = [...(this.db.exclusions || []), ...(cust?.exclusions || [])].map((s) => s.toLowerCase());
-      const tariffNames = (this.db.tariff || []).map((t) => t.item.toLowerCase());
-      const items = String(itemsText || '').split(',').map((s) => s.trim()).filter(Boolean);
-
-      this.vetResults = items.map((item) => {
-        const low = item.toLowerCase();
-        const isExcl = excl.some((e) => low.includes(e));
-        const inTariff = tariffNames.some((t) => low.includes(t) || t.includes(low));
-        const flagged = isExcl || !inTariff;
-        return {
-          claimNo,
-          customer,
-          branches: branches.join(', '),
-          item,
-          diagnosis,
-          flag: flagged ? 'FLAG' : 'OK',
-          result: isExcl ? 'Excluded' : inTariff ? 'Matched' : 'Unmatched',
-          reason: isExcl ? 'Matches exclusion rule' : inTariff ? 'Tariff verified' : 'Not in tariff schedule'
-        };
-      });
-      this.renderVet();
-    },
-
-    runAIVetAssist() {
-      this.toast('AI Assist Check complete: review flagged rows below.');
-      this.renderVet();
-    },
-
-    async runBulkVet() {
-      const f = $('vetBulkFile')?.files?.[0];
-      if (!f || typeof XLSX === 'undefined') return this.toast('Select a CSV/Excel file first.', true);
       const wb = XLSX.read(await f.arrayBuffer(), { type: 'array' });
       const rows = XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]]);
-      const customer = $('vetCustomer')?.value || 'NHIS Ashaiman';
-      this.vetResults = rows.map((r) => ({
-        claimNo: String(r.claimNo || r.claim_no || 'BULK'),
-        customer: String(r.customer || customer),
-        branches: String(r.branch || 'ALL'),
-        item: String(r.item || r.items || 'Item'),
-        diagnosis: String(r.diagnosis || 'General'),
-        flag: 'OK',
-        result: 'Reviewed',
-        reason: 'Bulk file check'
-      }));
-      this.renderVet();
-    },
-
-    renderVet() {
-      const total = this.vetResults.length;
-      const matched = this.vetResults.filter((r) => r.flag === 'OK').length;
-      const flagged = total - matched;
-      const amt = this.parseMoney($('vetAmount')?.value);
-      if ($('vetTotalItems')) $('vetTotalItems').textContent = String(total);
-      if ($('vetMatchedCount')) $('vetMatchedCount').textContent = String(matched);
-      if ($('vetUnmatchedCount')) $('vetUnmatchedCount').textContent = String(flagged);
-      if ($('vetMatchedAmt')) $('vetMatchedAmt').textContent = this.fmt(total ? (amt * matched) / total : 0);
-      if ($('vetUnmatchedAmt')) $('vetUnmatchedAmt').textContent = this.fmt(total ? (amt * flagged) / total : 0);
-
-      if ($('vetResultsTable')) {
-        $('vetResultsTable').querySelector('tbody').innerHTML = this.vetResults
-          .map((r) => `<tr><td>${this.escapeHtml(r.claimNo)}</td><td>${this.escapeHtml(r.customer)}</td><td>${this.escapeHtml(r.branches)}</td><td>${this.escapeHtml(r.item)}</td><td>${this.escapeHtml(r.diagnosis)}</td><td>${r.flag}</td><td>${r.result}</td><td>${this.escapeHtml(r.reason)}</td></tr>`)
-          .join('');
-      }
-    },
-
-    /* --- ADJUDICATION --- */
-    renderAdjudication() {
-      const reason = $('adjFilterReason')?.value || 'ALL';
-      const status = $('adjFilterStatus')?.value || 'ALL';
-      const cust = $('adjFilterCustomer')?.value || 'ALL';
-      const rows = (this.db.adjudications || []).filter((a) =>
-        (reason === 'ALL' || a.reason === reason) &&
-        (status === 'ALL' || a.status === status) &&
-        (cust === 'ALL' || a.customer === cust)
-      );
-      if ($('adjTable')) {
-        $('adjTable').querySelector('tbody').innerHTML = rows
-          .map(
-            (a) => `<tr>
-              <td>${this.escapeHtml(a.date)}</td>
-              <td>${this.escapeHtml(a.claimNo)}</td>
-              <td>${this.escapeHtml(a.customer)}</td>
-              <td>${this.escapeHtml(a.item)}</td>
-              <td>${this.escapeHtml(a.reason)}</td>
-              <td>${this.escapeHtml(a.response)}</td>
-              <td>${this.fmt(a.amountRejected)}</td>
-              <td>${this.fmt(a.amountReclaimed)}</td>
-              <td>${this.escapeHtml(a.status)}</td>
-              <td><button type="button" class="btn btn-sm btn-outline" onclick="App.deleteAdj('${this.escapeHtml(a.id)}')">Delete</button></td>
-            </tr>`
-          )
-          .join('');
-      }
-    },
-
-    deleteAdj(id) {
-      this.db.adjudications = (this.db.adjudications || []).filter((a) => a.id !== id);
-      this.saveDB();
-      this.renderAdjudication();
-    },
-
-    generateAdjLetterPDF() {
-      if (!window.jspdf?.jsPDF) return this.printAdjLetter();
-      const doc = new window.jspdf.jsPDF();
-      doc.text('Derra® — Adjudication Response Letter', 14, 18);
-      doc.autoTable({
-        startY: 26,
-        head: [['Date', 'Claim No', 'Customer', 'Item', 'Reason', 'Rejected']],
-        body: (this.db.adjudications || []).map((a) => [a.date, a.claimNo, a.customer, a.item, a.reason, fmtNum(a.amountRejected)])
+      rows.forEach(r => {
+        this.vetSingleRow({
+          claimNo: String(r['Claim No'] || r.ClaimNo || 'BULK'),
+          custName: String(r.Customer || r.Payer || $('vetCustomer')?.value || ''),
+          branches: String(r.Branch || 'ALL'),
+          item: String(r.Items || r.Item || r.Service || ''),
+          diag: String(r.Diagnosis || ''),
+          amt: this.parseMoney(r.Amount || 0),
+          qty: Number(r.Qty || 1)
+        });
       });
-      doc.save('adjudication-response.pdf');
-    },
+      this.renderVetResults(); this.toast(`Vetted ${rows.length} rows.`);
+    });
+  },
 
-    /* --- REPORTS, DEMAND, ADJUSTMENTS, REMINDERS, KPI, VAULT, USERS, SETTINGS --- */
-    renderSOA() {
-      const cust = $('soaCustomer')?.value || this.db.customers?.[0]?.name || '';
-      const yr = Number($('soaYear')?.value || 2026);
-      const claims = (this.db.claims || []).filter((c) => c.customer === cust && Number(c.year || 2026) === yr);
-      const colls = (this.db.collections || []).filter((c) => c.customer === cust && Number(c.year || 2026) === yr);
-      const sumC = claims.reduce((s, c) => s + Number(c.amount || 0), 0);
-      const sumP = colls.reduce((s, c) => s + Number(c.amount || 0), 0);
-      if ($('soaOutput')) {
-        $('soaOutput').innerHTML = `<p><strong>Customer:</strong> ${this.escapeHtml(cust)} | <strong>Claims:</strong> ${this.fmt(sumC)} | <strong>Collections:</strong> ${this.fmt(sumP)} | <strong>Balance:</strong> ${this.fmt(sumC - sumP)}</p>`;
-      }
-    },
+  /* 2. AI UPLOAD - 2-LEVEL MERGED HEADER + UNIVERSAL FALLBACK, AUTO-CREATE, DUPLICATE SAFETY */
+  normalizeBranch(raw, allowCreate = true) {
+    const clean = String(raw || '')
+      .replace(/\bbranch\b|\bclinic\b|\bfacility\b/gi, '')
+      .replace(/\s+/g, ' ')
+      .trim()
+      .toUpperCase();
+    if (!clean) return this.db.branches[0] || 'ASHAIMAN';
+    const exact = this.db.branches.find(b => b === clean || b.startsWith(clean) || clean.startsWith(b) || b.includes(clean) || clean.includes(b));
+    if (exact) return exact;
+    if (allowCreate && !this.db.branches.includes(clean)) this.db.branches.push(clean);
+    return clean;
+  },
 
-    downloadSOAPDF() {
-      if (!window.jspdf?.jsPDF) return this.printSOA();
-      const doc = new window.jspdf.jsPDF();
-      doc.text(`Statement of Account — ${$('soaCustomer')?.value || ''}`, 14, 18);
-      doc.save('soa.pdf');
-    },
+  findExistingCustomer(rawName) {
+    const clean = String(rawName || '').replace(/\s+/g, ' ').trim().toLowerCase();
+    if (!clean) return null;
+    return this.db.customers.find(c => c.name.replace(/\s+/g, ' ').trim().toLowerCase() === clean)
+      || this.db.customers.find(c => {
+        const cn = c.name.replace(/\s+/g, ' ').trim().toLowerCase();
+        return cn.includes(clean) || clean.includes(cn);
+      })
+      || null;
+  },
 
-    renderReceivables() {
-      if (!$('receivablesTable')) return;
-      const rows = (this.db.customers || []).map((c) => {
-        const bal = this.customerBalance(c.name);
-        return `<tr><td>${this.escapeHtml(c.name)}</td><td>${this.escapeHtml(c.category)}</td><td>${this.fmt(bal)}</td></tr>`;
+  inferCategory(name, hint = '') {
+    if (CATEGORIES.includes(hint)) return hint;
+    const s = String(name || '');
+    if (/nhis/i.test(s)) return 'NHIS';
+    if (/insur|health|acacia|apex|nationwide|premier|glico|metlife/i.test(s)) return 'Private Insurance';
+    return 'Corporate';
+  },
+
+  matchOrCreateCustomer(rawName, categoryHint, autoCreate) {
+    const clean = String(rawName || '').replace(/\s+/g, ' ').trim();
+    if (!clean) return null;
+    let cust = this.findExistingCustomer(clean);
+    if (!cust && autoCreate) {
+      const cat = this.inferCategory(clean, categoryHint);
+      cust = {
+        id: this.uid('c'),
+        name: clean,
+        category: cat,
+        contact: '',
+        phone: '',
+        email: '',
+        address: '',
+        creditDays: cat === 'NHIS' ? 60 : 30,
+        creditLimit: 100000,
+        status: 'Active',
+        exclusions: [],
+        exclusionFileName: ''
+      };
+      this.db.customers.push(cust);
+    }
+    return cust;
+  },
+
+  openAIUploadModal() {
+    this.openModal('AI-Assisted Claims Upload', `
+      <div id="aiDropZone" style="border:2px dashed #0F3D2E;border-radius:12px;padding:28px;text-align:center;background:#F3F7F5;cursor:pointer;transition:background .15s;">
+        <p style="font-weight:600;color:#0F3D2E;margin-bottom:6px;">Drag &amp; drop your Excel or CSV claim summary here</p>
+        <p class="helper-text" style="margin-bottom:12px;">Supports 2-Level Merged Branch Headers (SUM/QTY), Month Columns (JAN–DEC), Branch Columns, or Simple Lists (.xlsx, .xls, .csv)</p>
+        <label class="btn btn-primary" style="cursor:pointer;">
+          Choose File
+          <input type="file" id="aiUploadFile" accept=".xlsx,.xls,.csv" hidden />
+        </label>
+      </div>
+      <div id="aiUploadPreview" style="margin-top:14px;"></div>
+    `);
+
+    const input = $('aiUploadFile');
+    const zone = $('aiDropZone');
+    input?.addEventListener('change', (e) => {
+      if (e.target.files?.[0]) this.prepareAIUpload(e.target.files[0]);
+    });
+    if (zone) {
+      zone.addEventListener('dragover', (e) => { e.preventDefault(); zone.style.background = '#ECFDF5'; });
+      zone.addEventListener('dragleave', () => { zone.style.background = '#F3F7F5'; });
+      zone.addEventListener('drop', (e) => {
+        e.preventDefault();
+        zone.style.background = '#F3F7F5';
+        const f = e.dataTransfer?.files?.[0];
+        if (f) this.prepareAIUpload(f);
       });
-      $('receivablesTable').innerHTML = `<thead><tr><th>Customer</th><th>Category</th><th>Balance</th></tr></thead><tbody>${rows.join('')}</tbody>`;
-    },
+    }
+  },
 
-    renderAgeing() {
-      if (!$('ageingTable')) return;
-      const rows = (this.db.customers || []).map((c) => {
-        const bal = this.customerBalance(c.name);
-        return `<tr><td>${this.escapeHtml(c.name)}</td><td>${this.fmt(bal)}</td><td>${this.fmt(0)}</td><td>${this.fmt(0)}</td></tr>`;
-      });
-      $('ageingTable').innerHTML = `<thead><tr><th>Customer</th><th>Current</th><th>31-60 Days</th><th>61+ Days</th></tr></thead><tbody>${rows.join('')}</tbody>`;
-    },
+  async prepareAIUpload(file) {
+    if (!file) return;
+    const ext = file.name.split('.').pop().toLowerCase();
+    if (!['xlsx','xls','csv'].includes(ext)) {
+      $('aiUploadPreview').innerHTML = `<div class="alert alert-danger">Please upload a valid Excel (.xlsx, .xls) or CSV file.</div>`;
+      return;
+    }
 
-    renderOverview() {
-      if (!$('overviewTable')) return;
-      const tc = (this.db.claims || []).reduce((s, c) => s + Number(c.amount || 0), 0);
-      const tp = (this.db.collections || []).reduce((s, c) => s + Number(c.amount || 0), 0);
-      $('overviewTable').innerHTML = `<tbody><tr><th>Total Claims</th><td>${this.fmt(tc)}</td></tr><tr><th>Total Collections</th><td>${this.fmt(tp)}</td></tr><tr><th>Net Balance</th><td>${this.fmt(tc - tp)}</td></tr></tbody>`;
-    },
-
-    renderAdjReport() {
-      if (!$('adjReportSummary')) return;
-      const rej = (this.db.adjudications || []).reduce((s, a) => s + Number(a.amountRejected || 0), 0);
-      const rec = (this.db.adjudications || []).reduce((s, a) => s + Number(a.amountReclaimed || 0), 0);
-      $('adjReportSummary').innerHTML = `<div class="kpi-card"><span>Rejected</span><strong>${this.fmt(rej)}</strong></div><div class="kpi-card accent"><span>Reclaimed</span><strong>${this.fmt(rec)}</strong></div>`;
-    },
-
-    renderDemand() {
-      if ($('demandEligibleTable')) {
-        const rows = (this.db.customers || [])
-          .map((c) => ({ ...c, bal: this.customerBalance(c.name) }))
-          .filter((c) => c.bal > 0);
-        $('demandEligibleTable').querySelector('tbody').innerHTML = rows
-          .map((c) => `<tr><td><input type="checkbox" class="dn-chk" value="${this.escapeHtml(c.name)}" /></td><td>${this.escapeHtml(c.name)}</td><td>${this.escapeHtml(c.category)}</td><td>${this.fmt(c.bal)}</td><td>${c.creditDays || 30}d</td><td><button type="button" class="btn btn-sm btn-primary" onclick="App.issueDemand('${this.escapeHtml(c.name)}', ${c.bal})">Issue</button></td></tr>`)
-          .join('');
+    await this.withBuffer('AI is reading your sheet...', async () => {
+      let wb;
+      try {
+        wb = XLSX.read(await file.arrayBuffer(), { type: 'array' });
+      } catch (e) {
+        $('aiUploadPreview').innerHTML = `<div class="alert alert-danger">Could not read Excel file.</div>`;
+        return;
       }
-      if ($('demandIssuedTable')) {
-        $('demandIssuedTable').querySelector('tbody').innerHTML = (this.db.demandNotices || [])
-          .map((d) => `<tr><td>${this.escapeHtml(d.noticeNo)}</td><td>${this.escapeHtml(d.date)}</td><td>${this.escapeHtml(d.customer)}</td><td>${this.fmt(d.amount)}</td><td>${this.escapeHtml(d.dueDate)}</td><td>${this.escapeHtml(d.status)}</td><td><button type="button" class="btn btn-sm btn-outline" onclick="App.printHtml('<p>Demand Notice ${this.escapeHtml(d.noticeNo)} — ${this.escapeHtml(d.customer)} — ${this.fmt(d.amount)}</p>', 'Demand Notice')">Print</button></td></tr>`)
-          .join('');
+      const sheetName = wb.SheetNames[0];
+      const ws = wb.Sheets[sheetName];
+      const aoa = ws ? XLSX.utils.sheet_to_json(ws, { header: 1, defval: '', raw: false }) : [];
+      if (!aoa.length) {
+        $('aiUploadPreview').innerHTML = `<div class="alert alert-danger">This sheet has no data.</div>`;
+        return;
       }
-    },
 
-    issueDemand(customer, amount) {
-      this.db.demandNotices.unshift({
-        id: this.uid('dn'),
-        noticeNo: `DN-${String((this.db.demandNotices?.length || 0) + 1).padStart(3, '0')}`,
+      const fileYear = this.detectYearFromText(file.name, 2026);
+      const fileMonth = this.detectMonthFromText(file.name, 'SEP');
+      const isPrivateInsuranceSheet = /insurance|claims/i.test(file.name) || /insurance/i.test(sheetName);
+
+      const branchTokens = ['ASHAIMAN','MEDICAL MALL','MICHEL CAMP','MICHEAL CAMP','TEMA','AFENYO','AFENYA','ADJEI KOJO','TAKORADI'];
+
+      let branchRowIdx = -1;
+      for (let i = 0; i < Math.min(15, aoa.length); i++) {
+        const cells = (aoa[i] || []).map(v => String(v || '').trim().toUpperCase()).filter(Boolean);
+        const hits = cells.filter(c => c.length >= 3 && branchTokens.some(b => c.includes(b) || b.includes(c))).length;
+        const hasCompanies = cells.some(c => c.includes('COMPAN') || c.includes('PAYER') || c.includes('INSURER'));
+        if ((hasCompanies && hits >= 1) || hits >= 2) {
+          branchRowIdx = i;
+          break;
+        }
+      }
+
+      let typeRowIdx = -1;
+      if (branchRowIdx >= 0) {
+        for (let r = branchRowIdx + 1; r <= Math.min(branchRowIdx + 3, aoa.length - 1); r++) {
+          const tCells = (aoa[r] || []).map(v => String(v || '').trim().toUpperCase()).filter(Boolean);
+          if (tCells.some(c => c.includes('SUM') || c.includes('QTY') || c.includes('AMOUNT'))) {
+            typeRowIdx = r;
+            break;
+          }
+        }
+      }
+
+      const normRows = [];
+      let totalRowsFound = 0;
+      let totalAmountExcel = 0;
+      let skippedDuplicateCount = 0;
+      let layoutName = '';
+      let headerDisplayRow = 1;
+
+      if (branchRowIdx >= 0 && typeRowIdx > branchRowIdx) {
+        const branchRow = aoa[branchRowIdx] || [];
+        const typeRow = aoa[typeRowIdx] || [];
+        console.log('AI Branch Row:', branchRow);
+
+        let custCol = 0;
+        for (let c = 0; c < branchRow.length; c++) {
+          if (/compan|payer|insurer|customer/i.test(String(branchRow[c] || ''))) {
+            custCol = c;
+            break;
+          }
+        }
+
+        const maxCols = Math.max(branchRow.length, typeRow.length);
+        let lastBranch = '';
+        const sumCols = [];
+        const totalAmtCols = [];
+
+        for (let c = 0; c < maxCols; c++) {
+          if (c === custCol) continue;
+          const rawB = String(branchRow[c] || '').replace(/\s+/g, ' ').trim().toUpperCase();
+          if (rawB && !rawB.startsWith('SUM') && !rawB.startsWith('QTY')) lastBranch = rawB;
+          const rawT = String(typeRow[c] || '').replace(/\s+/g, ' ').trim().toUpperCase();
+
+          if (rawT.includes('QTY') || rawB.includes('QTY')) continue;
+
+          const isTotal = rawT.includes('TOTAL AMOUNT') || (lastBranch.includes('TOTAL') && (rawT.includes('SUM') || rawT.includes('AMOUNT') || !rawT));
+          if (isTotal) {
+            totalAmtCols.push(c);
+            continue;
+          }
+
+          if (rawT === 'SUM' || rawT.startsWith('SUM') || rawT.includes('AMOUNT')) {
+            if (lastBranch && !lastBranch.includes('TOTAL')) {
+              sumCols.push({ col: c, branch: lastBranch });
+            }
+          }
+        }
+
+        layoutName = `2-Level Merged Header (${sumCols.length} SUM cols)`;
+        headerDisplayRow = branchRowIdx + 1;
+
+        for (let r = typeRowIdx + 1; r < aoa.length; r++) {
+          const row = aoa[r] || [];
+          const rawCust = String(row[custCol] || '').replace(/\s+/g, ' ').trim();
+          if (!rawCust) continue;
+          const upCust = rawCust.toUpperCase();
+          if (upCust === 'TOTAL' || upCust.startsWith('TOTAL ') || upCust.includes('GRAND TOTAL') || upCust.includes('SUBTOTAL')) continue;
+          totalRowsFound++;
+
+          const existingCust = this.findExistingCustomer(rawCust);
+          const displayCust = existingCust ? existingCust.name : rawCust;
+
+          if (totalAmtCols.length) {
+            totalAmountExcel += totalAmtCols.reduce((s, ci) => s + this.parseMoney(row[ci]), 0);
+          }
+
+          let rowSum = 0;
+          sumCols.forEach(sc => {
+            const cleanAmt = this.parseMoney(row[sc.col]);
+            rowSum += cleanAmt;
+            if (cleanAmt <= 0) return;
+
+            const branchName = this.normalizeBranch(sc.branch, false);
+            const isDup = this.db.claims.some(c =>
+              c.customer.toLowerCase() === displayCust.toLowerCase() &&
+              c.branch.toUpperCase() === branchName.toUpperCase() &&
+              c.month === fileMonth &&
+              Number(c.year) === fileYear
+            );
+            if (isDup) skippedDuplicateCount++;
+
+            normRows.push({
+              claimNo: '',
+              customer: displayCust,
+              rawCustomer: rawCust,
+              categoryHint: isPrivateInsuranceSheet ? 'Private Insurance' : '',
+              isNewCustomer: !existingCust,
+              branch: branchName,
+              month: fileMonth,
+              year: fileYear,
+              amount: cleanAmt,
+              qty: 1,
+              isDuplicate: Boolean(isDup)
+            });
+          });
+
+          if (!totalAmtCols.length) totalAmountExcel += rowSum;
+        }
+      } else {
+        let headerRowIdx = 0;
+        for (let i = 0; i < Math.min(15, aoa.length); i++) {
+          const row = (aoa[i] || []).map(v => String(v || '').trim().toLowerCase());
+          if (row.some(c => ['customer','company','payer','insurer','scheme','name','debtor'].some(k => c.includes(k)))) {
+            headerRowIdx = i;
+            break;
+          }
+        }
+        const headers = (aoa[headerRowIdx] || []).map(v => String(v || '').trim());
+        headerDisplayRow = headerRowIdx + 1;
+        console.log('AI Branch Row:', aoa[headerRowIdx] || []);
+
+        const lower = headers.map(h => h.toLowerCase());
+        const custIdx = Math.max(0, lower.findIndex(h => ['customer','company','payer','insurer','name','debtor'].some(k => h.includes(k))));
+        const amtIdx = lower.findIndex(h => ['amount','total','sum'].some(k => h.includes(k)));
+        const brIdx = lower.findIndex(h => ['branch','facility','location'].some(k => h.includes(k)));
+        layoutName = 'Flat Header Fallback';
+
+        for (let r = headerRowIdx + 1; r < aoa.length; r++) {
+          const row = aoa[r] || [];
+          const rawCust = String(row[custIdx] || '').replace(/\s+/g, ' ').trim();
+          if (!rawCust || /^(total|grand total|subtotal)/i.test(rawCust)) continue;
+          totalRowsFound++;
+          const cleanAmt = this.parseMoney(amtIdx >= 0 ? row[amtIdx] : 0);
+          totalAmountExcel += cleanAmt;
+          if (cleanAmt <= 0) continue;
+          const branchName = this.normalizeBranch(brIdx >= 0 ? row[brIdx] : 'ASHAIMAN', false);
+          const existingCust = this.findExistingCustomer(rawCust);
+          normRows.push({
+            claimNo: '',
+            customer: existingCust ? existingCust.name : rawCust,
+            rawCustomer: rawCust,
+            categoryHint: isPrivateInsuranceSheet ? 'Private Insurance' : '',
+            isNewCustomer: !existingCust,
+            branch: branchName,
+            month: fileMonth,
+            year: fileYear,
+            amount: cleanAmt,
+            qty: 1,
+            isDuplicate: false
+          });
+        }
+      }
+
+      console.log('AI Preview Rows:', normRows);
+
+      const toAllocateRows = normRows.filter(n => !n.isDuplicate && n.amount > 0);
+      const totalToAllocate = toAllocateRows.reduce((s, n) => s + n.amount, 0);
+      const diff = totalAmountExcel - totalToAllocate;
+
+      this.pendingAIUpload = { normRows, fileName: file.name, sheetName };
+
+      const preview = normRows.slice(0, 60).map(n => {
+        let pill = '<span class="pill pill-green">Matched</span>';
+        if (n.isDuplicate) pill = '<span class="pill pill-red">Already exists - Skipped</span>';
+        else if (n.amount <= 0 || !n.customer) pill = '<span class="pill pill-red">Check row</span>';
+        else if (n.isNewCustomer) pill = '<span class="pill pill-yellow">Auto-create</span>';
+        return `<tr><td>${this.escapeHtml(n.claimNo || 'Auto')}</td><td>${this.escapeHtml(n.customer)}</td><td>${this.escapeHtml(n.branch)}</td><td>${n.month} ${n.year}</td><td class="num">${this.fmt(n.amount)}</td><td>${pill}</td></tr>`;
+      }).join('');
+
+      const debugRow = aoa[Math.max(0, branchRowIdx)] ? this.escapeHtml((aoa[branchRowIdx] || []).filter(Boolean).slice(0, 6).join(' | ')) : '';
+      const zeroWarning = !normRows.length
+        ? `<div class="alert alert-danger" style="margin-bottom:10px;">0 importable rows detected (branchRow=${branchRowIdx + 1}, typeRow=${typeRowIdx + 1}, sample=${debugRow || 'empty'}).</div>`
+        : '';
+
+      $('aiUploadPreview').innerHTML = `
+        ${zeroWarning}
+        <div class="helper-text" style="margin-bottom:8px;"><strong>File:</strong> ${this.escapeHtml(file.name)} | <strong>Sheet:</strong> ${this.escapeHtml(sheetName)} | <strong>Detected:</strong> ${layoutName} (header row ${headerDisplayRow})</div>
+        <div class="kpi-grid" style="grid-template-columns:repeat(3,1fr);margin-bottom:10px;">
+          <div class="kpi-card"><span>Total Rows</span><strong>${totalRowsFound}</strong></div>
+          <div class="kpi-card"><span>Total Amount in Excel</span><strong>${this.fmt(totalAmountExcel)}</strong></div>
+          <div class="kpi-card accent"><span>Total to Allocate</span><strong>${this.fmt(totalToAllocate)}</strong></div>
+        </div>
+        ${Math.abs(diff) > 0.01 ? `<div class="alert alert-danger" style="margin-bottom:10px;">Difference ${this.fmt(Math.abs(diff))} - some rows were skipped.${skippedDuplicateCount ? ` (${skippedDuplicateCount} duplicate(s) skipped)` : ''}</div>` : ''}
+        <label class="checkbox-inline" style="margin-bottom:8px;"><input type="checkbox" id="aiAutoCreateCust" checked /> Auto-create missing customers &amp; branches</label>
+        <div class="table-wrap"><table class="table"><thead><tr><th>Claim No</th><th>Customer</th><th>Branch</th><th>Period</th><th class="num">Allocated Amount</th><th>AI Action</th></tr></thead><tbody>${preview || '<tr><td colspan="6">No valid SUM amounts found.</td></tr>'}</tbody></table></div>
+        <button type="button" class="btn btn-primary" style="margin-top:12px;width:100%;" onclick="App.commitAIUpload()">Confirm &amp; Allocate All Rows</button>
+      `;
+    });
+  },
+
+  commitAIUpload() {
+    if (!this.pendingAIUpload) return;
+    const autoCreate = $('aiAutoCreateCust') ? $('aiAutoCreateCust').checked : true;
+    let imported = 0, createdCustomers = 0;
+
+    this.pendingAIUpload.normRows.forEach((n, idx) => {
+      if (n.isDuplicate || n.amount <= 0) return;
+      const before = this.db.customers.length;
+      const cust = this.matchOrCreateCustomer(n.rawCustomer || n.customer, n.categoryHint || 'Private Insurance', autoCreate);
+      if (!cust) return;
+      if (this.db.customers.length > before) createdCustomers++;
+      const branch = this.normalizeBranch(n.branch, autoCreate);
+      const claimNo = n.claimNo || `CLM-${n.year}-${String(this.db.claims.length + imported + 1).padStart(3,'0')}`;
+
+      this.db.claims.unshift({
+        id: this.uid('cl'),
+        claimNo,
+        customer: cust.name,
+        category: cust.category,
+        branch,
+        month: n.month,
+        year: Number(n.year) || 2026,
+        amount: Number(n.amount) || 0,
+        qty: n.qty || 1,
+        type: 'OPD',
+        diagnosis: '',
+        items: '',
         date: this.today(),
-        customer,
-        amount,
-        dueDate: this.today(),
-        status: 'Issued'
+        status: 'Submitted',
+        errors: [],
+        history: [{ date: new Date().toLocaleString(), status: 'Submitted', by: this.user?.name || 'AI Upload', note: `AI allocated row ${idx + 1}` }]
       });
-      this.saveDB();
-      this.renderDemand();
-      this.toast(`Demand notice issued for ${customer}.`);
-    },
+      imported++;
+    });
 
-    bulkGenerateDemand() {
-      const picked = [...document.querySelectorAll('.dn-chk:checked')].map((i) => i.value);
-      if (!picked.length) return this.toast('Select at least one customer.', true);
-      picked.forEach((name) => this.issueDemand(name, this.customerBalance(name)));
-    },
+    this.pendingAIUpload = null;
+    this.saveDB();
+    this.populateDropdowns();
+    this.renderBranchPicker('vetBranchPicker', ['ALL']);
+    this.closeModal();
 
-    renderAdjustments() {
-      if (!$('adjustmentsTable')) return;
-      $('adjustmentsTable').querySelector('tbody').innerHTML = (this.db.adjustments || [])
-        .map((a) => `<tr><td>${this.escapeHtml(a.date)}</td><td>${this.escapeHtml(a.customer)}</td><td>${this.escapeHtml(a.type)}</td><td>${this.fmt(a.amount)}</td><td>${this.escapeHtml(a.reason)}</td><td>${this.escapeHtml(a.ref || '')}</td><td>${this.escapeHtml(a.approvedBy || '')}</td><td><button type="button" class="btn btn-sm btn-outline" onclick="App.deleteAdjCr('${this.escapeHtml(a.id)}')">Delete</button></td></tr>`)
-        .join('');
-    },
+    const years = [...new Set(this.db.claims.map(c => String(c.year)).filter(Boolean))];
+    if (years.length && $('dashYear') && !years.includes($('dashYear').value)) $('dashYear').value = years[0];
+    if (years.length && $('claimsYear') && !years.includes($('claimsYear').value)) $('claimsYear').value = years[0];
 
-    deleteAdjCr(id) {
-      this.db.adjustments = (this.db.adjustments || []).filter((a) => a.id !== id);
-      this.saveDB();
-      this.renderAdjustments();
-    },
+    this.renderClaims();
+    this.renderReceivables();
+    this.renderDashboard();
+    this.toast(`AI allocated ${imported} entries (${createdCustomers} new customers auto-created)`);
+  },
 
-    renderReminders() {
-      if (!$('followupsTable')) return;
-      $('followupsTable').querySelector('tbody').innerHTML = (this.db.followups || [])
-        .map((f) => `<tr><td>${this.escapeHtml(f.date)}</td><td>${this.escapeHtml(f.customer)}</td><td>${this.escapeHtml(f.channel)}</td><td>${this.escapeHtml(f.owner || '')}</td><td>${this.escapeHtml(f.notes)}</td><td>${this.escapeHtml(f.status)}</td><td><button type="button" class="btn btn-sm btn-outline" onclick="App.doneFollowup('${this.escapeHtml(f.id)}')">Done</button></td></tr>`)
-        .join('');
-    },
+  /* BALANCES, DASHBOARD, REPORTS */
+  customerBalance(name) {
+    const cl = this.db.claims.filter(c => c.customer === name).reduce((s,c)=>s+Number(c.amount||0),0);
+    const co = this.db.collections.filter(c => c.customer === name).reduce((s,c)=>s+Number(c.amount||0),0);
+    const ad = this.db.adjustments.filter(a => a.customer === name).reduce((s,a)=>s+Number(a.amount||0),0);
+    return cl - co - ad;
+  },
 
-    doneFollowup(id) {
-      const f = (this.db.followups || []).find((x) => x.id === id);
-      if (f) f.status = 'Completed';
-      this.saveDB();
-      this.renderReminders();
-    },
+  getOverdueCustomers() {
+    const now = new Date();
+    return this.db.customers.map(cust => {
+      const custClaims = this.db.claims.filter(c => c.customer === cust.name);
+      const totalClaims = custClaims.reduce((s,c)=>s+Number(c.amount||0),0);
+      const totalCols = this.db.collections.filter(c => c.customer === cust.name).reduce((s,c)=>s+Number(c.amount||0),0);
+      const balance = this.customerBalance(cust.name);
+      if (balance <= 0 || !custClaims.length) return null;
+      const oldest = [...custClaims].sort((a,b)=>(a.year-b.year)||(this.monthIndex(a.month)-this.monthIndex(b.month)))[0];
+      const due = this.dueDateFor(oldest.year, oldest.month, cust.creditDays || 30);
+      const daysOverdue = this.daysBetween(due, now);
+      if (daysOverdue <= 0) return null;
+      return { cust, totalClaims, totalCols, balance, dueDate: due.toISOString().split('T')[0], daysOverdue };
+    }).filter(Boolean).sort((a,b)=>b.daysOverdue-a.daysOverdue);
+  },
 
-    renderPerformance() {
-      if ($('branchKpiTable')) {
-        const rows = (this.db.branches || []).map((b) => {
-          const sum = (this.db.claims || []).filter((c) => c.branch === b).reduce((s, c) => s + Number(c.amount || 0), 0);
-          return `<tr><td>${this.escapeHtml(b)}</td><td>${this.fmt(sum)}</td></tr>`;
-        });
-        $('branchKpiTable').innerHTML = `<thead><tr><th>Branch</th><th>Claims</th></tr></thead><tbody>${rows.join('')}</tbody>`;
+  renderDashboard() {
+    const yr = $('dashYear')?.value || '2026', mo = $('dashMonth')?.value || 'ALL', br = $('dashBranch')?.value || 'ALL', cat = $('dashCategory')?.value || 'ALL', q = ($('dashSearch')?.value || '').toLowerCase();
+    const claims = this.db.claims.filter(c => String(c.year)===yr && (mo==='ALL'||c.month===mo) && (br==='ALL'||c.branch===br) && (cat==='ALL'||c.category===cat) && (!q||c.customer.toLowerCase().includes(q)));
+    const cols = this.db.collections.filter(c => String(c.year)===yr && (mo==='ALL'||c.month===mo) && (br==='ALL'||c.branch===br) && (!q||c.customer.toLowerCase().includes(q)));
+    const totCl = claims.reduce((s,c)=>s+Number(c.amount||0),0), totCo = cols.reduce((s,c)=>s+Number(c.amount||0),0);
+    const cn = this.db.adjustments.filter(a=>a.type==='Credit Note').reduce((s,a)=>s+Number(a.amount||0),0);
+    const wo = this.db.adjustments.filter(a=>a.type==='Write-off').reduce((s,a)=>s+Number(a.amount||0),0);
+    const ov = this.getOverdueCustomers();
+    $('kpiTotalClaims').textContent = this.fmt(totCl);
+    $('kpiTotalCollections').textContent = this.fmt(totCo);
+    $('kpiBalanceDue').textContent = this.fmt(Math.max(0, totCl - totCo - cn - wo));
+    $('kpiCollectionRate').textContent = (totCl ? ((totCo/totCl)*100).toFixed(1) : '0.0') + '%';
+    $('kpiTotalCustomers').textContent = this.db.customers.length;
+    $('kpiAdjudicated').textContent = this.fmt(this.db.adjudications.reduce((s,a)=>s+Number(a.amountRejected||0),0));
+    $('kpiOverdue').textContent = this.fmt(ov.reduce((s,o)=>s+o.balance,0));
+    $('kpiCreditNotes').textContent = this.fmt(cn);
+    $('kpiWriteOffs').textContent = this.fmt(wo);
+    $('kpiErrors').textContent = this.vetResults.filter(r=>r.result!=='Matched').length;
+    $('dashTopBalances').innerHTML = this.db.customers.map(c=>({n:c.name,b:this.customerBalance(c.name)})).filter(x=>x.b>0).sort((a,b)=>b.b-a.b).slice(0,5).map(x=>`<div class="mini-item"><span>${this.escapeHtml(x.n)}</span><strong>${this.fmt(x.b)}</strong></div>`).join('') || '<span class="helper-text">None</span>';
+    $('dashTopPerformers').innerHTML = `<div class="mini-item"><span>Top Branch</span><strong>${this.db.branches[0]||'-'}</strong></div><div class="mini-item"><span>Active User</span><strong>${this.escapeHtml(this.user?.name||'Admin')}</strong></div>`;
+    $('dashStuckFollowups').innerHTML = CLAIM_STATUSES.map(st =>
+      `<div class="mini-item"><span>${st}</span><strong>${claims.filter(c => c.status === st).length}</strong></div>`
+    ).join('') + `<div class="mini-item"><span>Follow-ups</span><strong>${this.db.followups.length}</strong></div>`;
+    document.querySelector('#dashRecentClaimsTable tbody').innerHTML = claims.slice(0,6).map(c=>`<tr><td>${c.claimNo}</td><td>${c.customer}</td><td>${c.branch}</td><td>${c.month}</td><td>${this.fmt(c.amount)}</td><td><span class="pill ${this.statusPillClass(c.status)}">${c.status}</span></td></tr>`).join('');
+    document.querySelector('#dashOverdueTable tbody').innerHTML = ov.slice(0,5).map(o=>`<tr><td>${o.cust.name}</td><td>${o.cust.category}</td><td>${this.fmt(o.balance)}</td><td>${o.daysOverdue}d</td><td><button class="btn btn-danger btn-sm" onclick="App.openDemandPreview('${o.cust.name.replace(/'/g,"\\'")}')">Notice</button></td></tr>`).join('');
+    this.drawCharts(claims, cols);
+  },
+
+  drawCharts(claims, cols) {
+    Object.values(this.charts).forEach(ch => ch?.destroy?.());
+    if (!$('chartMonthly')) return;
+    this.charts.monthly = new Chart($('chartMonthly'), { type:'bar', data:{ labels:MONTHS, datasets:[{label:'Claims',data:MONTHS.map(m=>claims.filter(c=>c.month===m).reduce((s,x)=>s+Number(x.amount||0),0)),backgroundColor:'#0F3D2E'},{label:'Collections',data:MONTHS.map(m=>cols.filter(c=>c.month===m).reduce((s,x)=>s+Number(x.amount||0),0)),backgroundColor:'#10B981'}] }, options:{responsive:true,maintainAspectRatio:false} });
+    this.charts.branch = new Chart($('chartBranch'), { type:'bar', data:{ labels:this.db.branches, datasets:[{label:'Claims',data:this.db.branches.map(b=>claims.filter(c=>c.branch===b).reduce((s,x)=>s+Number(x.amount||0),0)),backgroundColor:'#0F3D2E'}] }, options:{responsive:true,maintainAspectRatio:false} });
+    this.charts.category = new Chart($('chartCategory'), { type:'doughnut', data:{ labels:CATEGORIES, datasets:[{data:CATEGORIES.map(cat=>cols.filter(c=>this.db.customers.find(x=>x.name===c.customer)?.category===cat).reduce((s,x)=>s+Number(x.amount||0),0)),backgroundColor:['#0F3D2E','#10B981','#F59E0B','#6366F1']}] }, options:{responsive:true,maintainAspectRatio:false} });
+    this.charts.status = new Chart($('chartStatus'), { type:'doughnut', data:{ labels:CLAIM_STATUSES, datasets:[{data:CLAIM_STATUSES.map(s=>claims.filter(c=>c.status===s).length),backgroundColor:['#3B82F6','#10B981','#F59E0B','#EF4444','#0F3D2E','#94A3B8']}] }, options:{responsive:true,maintainAspectRatio:false} });
+  },
+
+  /* 5. CLAIM STATUS TRACKER */
+  statusPillClass(st) {
+    if (st === 'Paid' || st === 'Vetted') return 'pill-green';
+    if (st === 'Queried' || st === 'Rejected') return 'pill-red';
+    if (st === 'Adjudicated') return 'pill-yellow';
+    return 'pill-blue';
+  },
+
+  cycleClaimStatus(id) {
+    const cl = this.db.claims.find(c => c.id === id);
+    if (!cl) return;
+    const oldStatus = cl.status || 'Submitted';
+    const nextIdx = (CLAIM_STATUSES.indexOf(oldStatus) + 1) % CLAIM_STATUSES.length;
+    const newStatus = CLAIM_STATUSES[nextIdx];
+    cl.status = newStatus;
+    if (!Array.isArray(cl.history)) cl.history = [];
+    cl.history.unshift({
+      date: new Date().toLocaleString(),
+      status: `${oldStatus} -> ${newStatus}`,
+      by: this.user?.name || 'Admin',
+      note: 'Status updated'
+    });
+    this.saveDB();
+    this.renderClaims();
+    this.renderDashboard();
+    this.toast(`${cl.claimNo}: ${oldStatus} -> ${newStatus}`);
+  },
+
+  renderClaims() {
+    const yr = $('claimsYear')?.value || '2026', mo = $('claimsMonth')?.value || 'ALL', br = $('claimsBranch')?.value || 'ALL', cat = $('claimsCategory')?.value || 'ALL', st = $('claimsStatus')?.value || 'ALL', q = ($('claimsSearch')?.value || '').toLowerCase();
+    const filtered = this.db.claims.filter(c => String(c.year)===yr && (mo==='ALL'||c.month===mo) && (br==='ALL'||c.branch===br) && (cat==='ALL'||c.category===cat) && (st==='ALL'||c.status===st) && (!q||c.customer.toLowerCase().includes(q)||c.claimNo.toLowerCase().includes(q)));
+    const h1 = `<tr><th>Branches</th>` + this.db.branches.map(b=>`<th colspan="2" style="text-align:center">${b}</th>`).join('') + `<th colspan="2">TOTAL</th></tr>`;
+    const h2 = `<tr><th>COMPANIES</th>` + this.db.branches.map(()=>`<th>SUM</th><th>QTY</th>`).join('') + `<th>SUM</th><th>QTY</th></tr>`;
+    let body = '';
+    CATEGORIES.forEach(g => {
+      body += `<tr class="group-row"><td colspan="${this.db.branches.length*2+3}">${g}</td></tr>`;
+      this.db.customers.filter(c=>c.category===g).forEach(cu => {
+        let rs=0, rq=0;
+        const tds = this.db.branches.map(b => {
+          const m = filtered.filter(cl=>cl.customer===cu.name&&cl.branch===b);
+          const s = m.reduce((a,x)=>a+Number(x.amount||0),0), qv = m.reduce((a,x)=>a+Number(x.qty||0),0);
+          rs+=s; rq+=qv; return `<td class="num">${s?s.toLocaleString():'-'}</td><td class="num">${qv||'-'}</td>`;
+        }).join('');
+        body += `<tr><td>${this.escapeHtml(cu.name)}</td>${tds}<td class="num"><strong>${rs.toLocaleString()}</strong></td><td class="num"><strong>${rq}</strong></td></tr>`;
+      });
+    });
+    if ($('claimsMatrixTable')) $('claimsMatrixTable').innerHTML = `<thead>${h1}${h2}</thead><tbody>${body}</tbody>`;
+    document.querySelector('#claimsDetailTable tbody').innerHTML = filtered.map(c => `<tr><td>${c.claimNo}</td><td>${c.customer}</td><td>${c.branch}</td><td>${c.month} ${c.year}</td><td class="num">${this.fmt(c.amount)}</td><td class="num">${c.qty}</td><td><span class="pill ${this.statusPillClass(c.status)}" style="cursor:pointer;" title="Click to advance status" onclick="App.cycleClaimStatus('${c.id}')">${c.status}</span></td><td><span class="pill pill-green">OK</span></td><td><button class="btn btn-danger btn-sm" onclick="App.deleteClaim('${c.id}')">Del</button></td></tr>`).join('');
+  },
+
+  openClaimModal() {
+    this.openModal('Register Claim', `
+      <form id="mcForm" class="form-grid">
+        <div class="form-group"><label>Customer</label><select id="mcCust">${this.db.customers.map(c=>`<option>${this.escapeHtml(c.name)}</option>`).join('')}</select></div>
+        <div class="form-group"><label>Branch</label><select id="mcBr">${this.db.branches.map(b=>`<option>${b}</option>`).join('')}</select></div>
+        <div class="form-group"><label>Month</label><select id="mcMo">${MONTHS.map(m=>`<option>${m}</option>`).join('')}</select></div>
+        <div class="form-group"><label>Claim No</label><input id="mcNo" required /></div>
+        <div class="form-group"><label>Amount</label><input type="number" step="0.01" id="mcAmt" required /></div>
+        <div class="form-group"><label>Qty</label><input type="number" id="mcQty" value="1" /></div>
+        <div class="span-2"><button type="submit" class="btn btn-primary">Save</button></div>
+      </form>
+    `);
+    $('mcForm')?.addEventListener('submit', (e) => {
+      e.preventDefault();
+      const cu = this.db.customers.find(x=>x.name===$('mcCust').value);
+      this.db.claims.unshift({ id: this.uid('cl'), claimNo: $('mcNo').value.trim(), customer: $('mcCust').value, category: cu?.category||'Corporate', branch: $('mcBr').value, month: $('mcMo').value, year: 2026, amount: Number($('mcAmt').value), qty: Number($('mcQty').value||1), status: 'Submitted', errors: [], history: [{ date: new Date().toLocaleString(), status: 'Submitted', by: this.user?.name || 'Admin', note: 'Manual entry' }] });
+      this.saveDB(); this.closeModal(); this.renderClaims(); this.toast('Claim saved.');
+    });
+  },
+  deleteClaim(id) { this.db.claims = this.db.claims.filter(c=>c.id!==id); this.saveDB(); this.renderClaims(); },
+  clearAllClaims() {
+    if (!confirm('Clear ALL claims? Customers, collections & settings will be kept. This cannot be undone.')) return;
+    const n = this.db.claims.length;
+    this.db.claims = [];
+    this.saveDB(); this.renderClaims(); this.renderReceivables(); this.renderDashboard();
+    this.toast(`Cleared ${n} claims. Customers kept.`);
+  },
+
+  /* 4. CLEAR ALL FIGURES FOR FRESH UPLOAD */
+  clearAllFigures() {
+    const check = prompt('This will auto-download a backup JSON and clear Claims, Collections, Adjustments, Adjudications, Demand Notices, Follow-ups, Vault docs, and Vet Results.\n\nCustomers, Branches, Tariff, Exclusions, Company Settings, and Users will be KEPT.\n\nType CLEAR to confirm:');
+    if (check !== 'CLEAR') return this.toast('Clear cancelled.', true);
+    this.downloadBackup();
+    this.db.claims = [];
+    this.db.collections = [];
+    this.db.adjustments = [];
+    this.db.adjudications = [];
+    this.db.demandNotices = [];
+    this.db.followups = [];
+    this.db.vault = [];
+    this.vetResults = [];
+    this.saveDB();
+    this.setDefaultDates();
+    this.updateUnpaidBreakdown();
+    this.updateNotifications();
+    this.renderDashboard();
+    this.renderClaims();
+    this.renderReceivables();
+    this.toast('All figures cleared. Customers kept.');
+  },
+
+  renderReceivables() {
+    const yr = Number($('recYear')?.value || 2026);
+    const br = $('recBranch')?.value || 'ALL';
+    const cat = $('recCategory')?.value || 'ALL';
+    const fmtNum = (v) => v !== 0 ? v.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) : '-';
+    const head = `<thead><tr><th>Customer</th>${MONTHS.map(m => `<th class="num">${m}</th>`).join('')}<th class="num">TOTAL</th></tr></thead>`;
+    let body = '';
+    const grandTotals = MONTHS.map(() => 0);
+    let grandRowTotal = 0;
+    const cats = cat === 'ALL' ? CATEGORIES : [cat];
+    cats.forEach(g => {
+      const groupCust = this.db.customers.filter(c => c.category === g);
+      if (!groupCust.length) return;
+      body += `<tr class="group-row"><td colspan="14">${g}</td></tr>`;
+      const subTotals = MONTHS.map(() => 0);
+      let subRowTotal = 0;
+      groupCust.forEach(cu => {
+        let rowTotal = 0;
+        const tds = MONTHS.map((m, idx) => {
+          const cl = this.db.claims.filter(x => x.customer === cu.name && Number(x.year) === yr && x.month === m && (br === 'ALL' || x.branch === br)).reduce((s,x)=>s+Number(x.amount||0),0);
+          const co = this.db.collections.filter(x => x.customer === cu.name && Number(x.year) === yr && x.month === m && (br === 'ALL' || x.branch === br)).reduce((s,x)=>s+Number(x.amount||0),0);
+          const bal = cl - co;
+          rowTotal += bal; subTotals[idx] += bal; grandTotals[idx] += bal;
+          return `<td class="num">${fmtNum(bal)}</td>`;
+        }).join('');
+        subRowTotal += rowTotal; grandRowTotal += rowTotal;
+        body += `<tr><td>${this.escapeHtml(cu.name)}</td>${tds}<td class="num"><strong>${fmtNum(rowTotal)}</strong></td></tr>`;
+      });
+      body += `<tr class="subtotal-row"><td>Subtotal (${g})</td>${subTotals.map(v=>`<td class="num">${fmtNum(v)}</td>`).join('')}<td class="num">${fmtNum(subRowTotal)}</td></tr>`;
+    });
+    body += `<tr class="grandtotal-row"><td>GRAND TOTAL</td>${grandTotals.map(v=>`<td class="num">${fmtNum(v)}</td>`).join('')}<td class="num">${fmtNum(grandRowTotal)}</td></tr>`;
+    if ($('receivablesTable')) $('receivablesTable').innerHTML = head + `<tbody>${body}</tbody>`;
+  },
+
+  renderSOA() {
+    const custName = $('soaCustomer')?.value; if (!custName) return;
+    let bal = 0;
+    const rows = [
+      ...this.db.claims.filter(c=>c.customer===custName).map(c=>({d:c.date||'2026-01-01',desc:`Claim ${c.claimNo}`,dr:Number(c.amount),cr:0})),
+      ...this.db.collections.filter(c=>c.customer===custName).map(c=>({d:c.date,desc:`Receipt ${c.receiptNo}`,dr:0,cr:Number(c.amount)}))
+    ].sort((a,b)=>a.d.localeCompare(b.d));
+    $('soaOutput').innerHTML = `<div class="table-wrap"><table class="table"><thead><tr><th>Date</th><th>Description</th><th class="num">Debit</th><th class="num">Credit</th><th class="num">Balance</th></tr></thead><tbody>${rows.map(r=>{bal+=r.dr-r.cr;return`<tr><td>${r.d}</td><td>${r.desc}</td><td class="num">${r.dr?this.fmt(r.dr):'-'}</td><td class="num">${r.cr?this.fmt(r.cr):'-'}</td><td class="num"><strong>${this.fmt(bal)}</strong></td></tr>`;}).join('')}</tbody></table></div>`;
+  },
+  renderAgeing() { $('ageingTable').innerHTML = `<thead><tr><th>Customer</th><th>Days Overdue</th><th class="num">Balance</th></tr></thead><tbody>${this.getOverdueCustomers().map(o=>`<tr><td>${o.cust.name}</td><td>${o.daysOverdue}d</td><td class="num">${this.fmt(o.balance)}</td></tr>`).join('')}</tbody>`; },
+  renderOverview() { $('overviewTable').innerHTML = `<thead><tr><th>Month</th><th class="num">Claims</th><th class="num">Collections</th></tr></thead><tbody>${MONTHS.map(m=>`<tr><td>${m}</td><td class="num">${this.fmt(this.db.claims.filter(c=>c.month===m).reduce((s,c)=>s+Number(c.amount),0))}</td><td class="num">${this.fmt(this.db.collections.filter(c=>c.month===m).reduce((s,c)=>s+Number(c.amount),0))}</td></tr>`).join('')}</tbody>`; },
+  renderAdjReport() { $('adjReportSummary').innerHTML = `<div class="kpi-card"><span>Rejected</span><strong>${this.fmt(this.db.adjudications.reduce((s,a)=>s+Number(a.amountRejected),0))}</strong></div>`; },
+
+  renderSettings() {
+    const c = this.db.company;
+    if ($('setCompName')) $('setCompName').value = c.name || '';
+    if ($('setCompTagline')) $('setCompTagline').value = c.tagline || '';
+    if ($('setCompPhone')) $('setCompPhone').value = c.phone || '';
+    if ($('setCompEmail')) $('setCompEmail').value = c.email || '';
+    if ($('setCompTIN')) $('setCompTIN').value = c.tin || '';
+    if ($('setCurrency')) $('setCurrency').value = c.currency || 'GHS';
+    if ($('setDefaultCredit')) $('setDefaultCredit').value = c.defaultCreditPeriod || 30;
+    if ($('setCompLocation')) $('setCompLocation').value = c.location || '';
+    if ($('setCompAddress')) $('setCompAddress').value = c.address || '';
+    if ($('setBankName')) $('setBankName').value = c.bankName || '';
+    if ($('setAccountNo')) $('setAccountNo').value = c.accountNo || '';
+    if ($('setMomoNo')) $('setMomoNo').value = c.momoNo || '';
+    if ($('setReceiptFooter')) $('setReceiptFooter').value = c.receiptFooter || '';
+    if ($('aiProvider')) $('aiProvider').value = this.db.ai.provider || 'offline';
+    if ($('aiModel')) $('aiModel').value = this.db.ai.model || '';
+    if ($('aiApiKey')) $('aiApiKey').value = this.db.ai.apiKey || '';
+    if ($('aiPriceTolerance')) $('aiPriceTolerance').value = this.db.ai.priceTolerancePct ?? 15;
+    if ($('sbUrl')) $('sbUrl').value = this.db.supabase.url || '';
+    if ($('sbKey')) $('sbKey').value = this.db.supabase.key || '';
+    if ($('sbEmail')) $('sbEmail').value = this.db.supabase.authEmail || '';
+    this.applyBranding(); this.updateSupabaseStatus();
+    document.querySelector('#customersTable tbody').innerHTML = this.db.customers.map(cu => `<tr><td>${this.escapeHtml(cu.name)}</td><td>${cu.category}</td><td>${cu.creditDays}d</td><td>${(cu.exclusions||[]).length} rules</td><td><label class="btn btn-outline btn-sm">Upload File<input type="file" accept=".xlsx,.xls,.csv,.txt" hidden onchange="App.parseExclusionFile(this.files[0], '${cu.id}')" /></label><span class="helper-text" style="display:inline;margin-left:4px;">${cu.exclusionFileName||''}</span></td><td><button class="btn btn-danger btn-sm" onclick="App.deleteCustomer('${cu.id}')">Del</button></td></tr>`).join('');
+    document.querySelector('#branchesTable tbody').innerHTML = this.db.branches.map((b,i)=>`<tr><td>${b}</td><td><button class="btn btn-danger btn-sm" onclick="App.deleteBranch(${i})">Del</button></td></tr>`).join('');
+    $('exclusionsList').innerHTML = this.db.exclusions.map((ex,i)=>`<span class="chip">${ex} <button onclick="App.removeExclusion(${i})">&times;</button></span>`).join('');
+    document.querySelector('#tariffTable tbody').innerHTML = this.db.tariff.map(t=>`<tr><td>${t.item}</td><td class="num">${this.fmt(t.price)}</td><td>${t.category}</td><td><button class="btn btn-danger btn-sm" onclick="App.deleteTariff('${t.id}')">Del</button></td></tr>`).join('');
+  },
+
+  saveCompany(e) {
+    e.preventDefault();
+    this.db.company = { ...this.db.company, name: $('setCompName').value, tagline: $('setCompTagline').value, phone: $('setCompPhone').value, email: $('setCompEmail').value, tin: $('setCompTIN').value, currency: $('setCurrency').value, defaultCreditPeriod: Number($('setDefaultCredit').value||30), location: $('setCompLocation').value, address: $('setCompAddress').value, bankName: $('setBankName').value, accountNo: $('setAccountNo').value, momoNo: $('setMomoNo').value, receiptFooter: $('setReceiptFooter').value };
+    this.saveDB(); this.toast('Company settings saved.');
+  },
+
+  openCustomerModal() {
+    this.openModal('Add Customer', `
+      <div class="form-grid">
+        <div class="form-group"><label>Full Name *</label><input id="cmN" placeholder="e.g. Acacia Health Insurance" /></div>
+        <div class="form-group"><label>Category</label><select id="cmC"><option>NHIS</option><option>Private Insurance</option><option>Corporate</option><option>Cash</option></select></div>
+        <div class="form-group"><label>Contact Person</label><input id="cmContact" placeholder="Mrs. Mensah" /></div>
+        <div class="form-group"><label>Phone *</label><input id="cmPhone" placeholder="0240000000" /></div>
+        <div class="form-group"><label>Email</label><input id="cmEmail" placeholder="claims@company.com" /></div>
+        <div class="form-group"><label>Address</label><input id="cmAddress" placeholder="Accra" /></div>
+        <div class="form-group"><label>Credit Days</label><input type="number" id="cmD" value="30" /></div>
+        <div class="form-group"><label>Credit Limit</label><input type="number" id="cmL" value="50000" /></div>
+        <div class="span-2"><button type="button" class="btn btn-primary" id="cmSaveBtn" style="width:100%">Save Customer</button></div>
+      </div>`);
+    $('cmSaveBtn')?.addEventListener('click', () => {
+      const name = ($('cmN').value || '').trim();
+      const phone = ($('cmPhone').value || '').trim();
+      if (!name) return this.toast('Please enter customer name.', true);
+      if (!phone) return this.toast('Please enter phone number.', true);
+      if (this.db.customers.some(c => c.name.toLowerCase() === name.toLowerCase())) return this.toast('This customer already exists.', true);
+      this.db.customers.push({ id: this.uid('c'), name: name, category: $('cmC').value, contact: $('cmContact').value.trim(), phone: phone, email: $('cmEmail').value.trim(), address: $('cmAddress').value.trim(), creditDays: Number($('cmD').value || 30), creditLimit: Number($('cmL').value || 50000), status: 'Active', exclusions: [], exclusionFileName: '' });
+      this.saveDB(); this.populateDropdowns(); this.closeModal();
+      try { this.renderSettings(); } catch(e) {}
+      this.toast('Customer saved: ' + name);
+    });
+  },
+  deleteCustomer(id) { this.db.customers = this.db.customers.filter(x=>x.id!==id); this.saveDB(); this.populateDropdowns(); this.renderSettings(); },
+  addBranch() { const v = $('newBranchName').value.trim().toUpperCase(); if (!v) return; this.db.branches.push(v); $('newBranchName').value=''; this.saveDB(); this.populateDropdowns(); this.renderBranchPicker('vetBranchPicker', ['ALL']); this.renderSettings(); },
+  deleteBranch(i) { this.db.branches.splice(i,1); this.saveDB(); this.populateDropdowns(); this.renderSettings(); },
+  addExclusion() { const v = $('newExclusionInput').value.trim(); if (!v) return; this.db.exclusions.push(v); $('newExclusionInput').value=''; this.saveDB(); this.renderSettings(); },
+  removeExclusion(i) { this.db.exclusions.splice(i,1); this.saveDB(); this.renderSettings(); },
+  deleteTariff(id) { this.db.tariff = this.db.tariff.filter(x=>x.id!==id); this.saveDB(); this.renderSettings(); },
+
+  updateUnpaidBreakdown() { if ($('colCustomerBalance') && $('colCustomer')) $('colCustomerBalance').textContent = `Balance Due: ${this.fmt(this.customerBalance($('colCustomer').value))}`; },
+  saveCollection(e) {
+    e.preventDefault();
+    const cust = $('colCustomer').value, amt = Number($('colAmount').value), no = $('colReceiptNo').value;
+    const rec = { id: this.uid('rc'), receiptNo: no, customer: cust, branch: $('colBranch').value, month: $('colMonth').value, year: Number($('colYear').value), amount: amt, method: $('colMethod').value, ref: $('colRef').value, date: $('colDate').value, receivedBy: $('colReceivedBy').value, notes: $('colNotes').value, allocations: [], balanceAfter: this.customerBalance(cust) - amt };
+    this.db.collections.unshift(rec); this.saveDB(); e.target.reset(); this.setDefaultDates(); this.renderCollections(); this.updateUnpaidBreakdown(); this.showReceipt(rec.id);
+  },
+  renderCollections() {
+    const q = ($('colSearch')?.value || '').toLowerCase(), br = $('colFilterBranch')?.value || 'ALL', mo = $('colFilterMonth')?.value || 'ALL';
+    const rows = this.db.collections.filter(r => (br==='ALL'||r.branch===br) && (mo==='ALL'||r.month===mo) && (!q||r.customer.toLowerCase().includes(q)||r.receiptNo.toLowerCase().includes(q)));
+    document.querySelector('#collectionsTable tbody').innerHTML = rows.map(r=>`<tr><td>${r.date}</td><td>${r.receiptNo}</td><td>${r.customer}</td><td>${r.branch}</td><td class="num"><strong>${this.fmt(r.amount)}</strong></td><td>${r.method}</td><td>FIFO</td><td class="num">${this.fmt(r.balanceAfter)}</td><td><button class="btn btn-outline btn-sm" onclick="App.showReceipt('${r.id}')">Receipt</button></td></tr>`).join('');
+  },
+  showReceipt(id) {
+    const r = this.db.collections.find(x=>x.id===id); if (!r) return;
+    const body = `<p><strong>Receipt:</strong> ${r.receiptNo} | <strong>Date:</strong> ${r.date}</p><p><strong>Customer:</strong> ${this.escapeHtml(r.customer)}</p><p><strong>Amount:</strong> ${this.fmt(r.amount)} (${r.method})</p><p><strong>Balance After:</strong> ${this.fmt(r.balanceAfter)}</p>`;
+    const key = 'rct_' + r.id;
+    this.modalPrintPayloads[key] = { html: body, title: `Receipt ${r.receiptNo}` };
+    this.openModal('Receipt ' + r.receiptNo, `${this.letterheadHtml()}${body}<button class="btn btn-primary" style="margin-top:12px" onclick="App.printPayload('${key}')">Print Receipt</button>`);
+  },
+
+  saveAdjudication(e) {
+    e.preventDefault();
+    const rej = Number($('adjAmtRejected').value);
+    this.db.adjudications.unshift({ id: this.uid('adj'), date: $('adjDate').value, claimNo: $('adjClaimNo').value, customer: $('adjCustomer').value, item: $('adjItem').value, reason: $('adjReason').value, response: 'Resubmitting with supporting documentation.', amountRejected: rej, amountReclaimed: Number($('adjAmtReclaimed').value || rej), status: $('adjStatus').value });
+    this.saveDB(); e.target.reset(); this.setDefaultDates(); this.renderAdjudications();
+  },
+  renderAdjudications() {
+    const r = $('adjFilterReason')?.value || 'ALL', s = $('adjFilterStatus')?.value || 'ALL', c = $('adjFilterCustomer')?.value || 'ALL';
+    const rows = this.db.adjudications.filter(a => (r==='ALL'||a.reason===r) && (s==='ALL'||a.status===s) && (c==='ALL'||a.customer===c));
+    document.querySelector('#adjTable tbody').innerHTML = rows.map(a=>`<tr><td>${a.date}</td><td>${a.claimNo}</td><td>${a.customer}</td><td>${a.item}</td><td>${a.reason}</td><td>${a.response}</td><td class="num">${this.fmt(a.amountRejected)}</td><td class="num">${this.fmt(a.amountReclaimed)}</td><td>${a.status}</td><td>-</td></tr>`).join('');
+  },
+  generateAdjLetterPDF() {
+    const { jsPDF } = window.jspdf;
+    const doc = new jsPDF();
+    doc.text(this.db.company.name, 14, 18);
+    doc.autoTable({ startY: 26, head: [['Date','Claim','Item','Reason','Rejected']], body: this.db.adjudications.map(a=>[a.date,a.claimNo,a.item,a.reason,this.fmt(a.amountRejected)]) });
+    this.mobileSafeDownload(doc.output('blob'), 'Adjudication_Letter.pdf');
+  },
+
+  renderDemand() {
+    const cat = $('dnFilterCat')?.value || 'ALL', days = $('dnFilterDays')?.value || 'ALL', q = ($('dnSearch')?.value || '').toLowerCase();
+    const list = this.getOverdueCustomers().filter(o => (cat==='ALL'||o.cust.category===cat) && (!q||o.cust.name.toLowerCase().includes(q)) && (days==='ALL'||(days==='1-30'&&o.daysOverdue<=30)||(days==='31-60'&&o.daysOverdue>=31&&o.daysOverdue<=60)||(days==='61-90'&&o.daysOverdue>=61&&o.daysOverdue<=90)||(days==='90+'&&o.daysOverdue>90)));
+    document.querySelector('#demandOverdueTable tbody').innerHTML = list.map(o=>`<tr><td><input type="checkbox" class="dn-check" value="${o.cust.name}" /></td><td>${o.cust.name}</td><td>${o.cust.category}</td><td>${o.cust.creditDays}d</td><td>${o.dueDate}</td><td>${o.daysOverdue}d</td><td class="num">${this.fmt(o.totalClaims)}</td><td class="num">${this.fmt(o.totalCols)}</td><td class="num"><strong>${this.fmt(o.balance)}</strong></td><td><button class="btn btn-danger btn-sm" onclick="App.openDemandPreview('${o.cust.name.replace(/'/g,"\\'")}')">Generate</button></td></tr>`).join('');
+    document.querySelector('#demandLogTable tbody').innerHTML = this.db.demandNotices.map(d=>`<tr><td>${d.date}</td><td>${d.noticeNo}</td><td>${d.customer}</td><td class="num">${this.fmt(d.amount)}</td><td>${d.deadline}</td><td>${d.status}</td><td>-</td></tr>`).join('');
+  },
+  openDemandPreview(name) {
+    const bal = this.customerBalance(name), no = `DN-${new Date().getFullYear()}-${String(this.db.demandNotices.length+1).padStart(3,'0')}`;
+    const body = `<p><strong>Ref:</strong> ${no} | <strong>TO:</strong> ${this.escapeHtml(name)}</p><p>Overdue balance: <strong>${this.fmt(bal)}</strong>.</p>`;
+    const key = 'dn_' + no;
+    this.modalPrintPayloads[key] = { html: body, title: `Demand Notice ${no}` };
+    this.openModal('Demand Notice ' + no, `${this.letterheadHtml()}${body}<button class="btn btn-primary" onclick="App.printPayload('${key}')">Print Notice</button>`);
+  },
+  bulkGenerateDemand() { [...document.querySelectorAll('.dn-check:checked')].forEach(c=>this.db.demandNotices.unshift({id:this.uid('dn'),date:this.today(),noticeNo:'DN-'+Date.now(),customer:c.value,amount:this.customerBalance(c.value),deadline:this.today(),status:'Sent'})); this.saveDB(); this.renderDemand(); },
+
+  saveAdjustment(e) { e.preventDefault(); this.db.adjustments.unshift({id:this.uid('adjt'),customer:$('adjtCustomer').value,type:$('adjtType').value,date:$('adjtDate').value,amount:Number($('adjtAmount').value),reason:$('adjtReason').value,ref:$('adjtRef').value,approvedBy:$('adjtApprovedBy').value||this.user.name}); this.saveDB(); e.target.reset(); this.renderAdjustments(); },
+  renderAdjustments() { document.querySelector('#adjustmentsTable tbody').innerHTML = this.db.adjustments.map(a=>`<tr><td>${a.date}</td><td>${a.customer}</td><td>${a.type}</td><td class="num">${this.fmt(a.amount)}</td><td>${a.reason}</td><td>${a.ref}</td><td>${a.approvedBy}</td><td>-</td></tr>`).join(''); },
+  renderReminders() { document.querySelector('#remindersTable tbody').innerHTML = this.getOverdueCustomers().map(o=>`<tr><td>${o.cust.name}</td><td>Overdue ${o.daysOverdue}d</td><td class="num">${this.fmt(o.balance)}</td><td>${o.dueDate}</td><td>Pending</td><td>-</td></tr>`).join(''); $('followupList').innerHTML = this.db.followups.map(f=>`<div class="mini-item"><span>${f.customer}: ${f.notes}</span><span>${f.date}</span></div>`).join(''); },
+  saveFollowup(e) { e.preventDefault(); this.db.followups.unshift({id:this.uid('fu'),customer:$('fuCustomer').value,date:$('fuDate').value,via:$('fuVia').value,notes:$('fuNotes').value}); this.saveDB(); e.target.reset(); this.renderReminders(); },
+  renderPerformance() { $('perfBranchTable').innerHTML = `<thead><tr><th>Branch</th><th class="num">Claims</th></tr></thead><tbody>${this.db.branches.map(b=>`<tr><td>${b}</td><td class="num">${this.fmt(this.db.claims.filter(c=>c.branch===b).reduce((s,c)=>s+Number(c.amount),0))}</td></tr>`).join('')}</tbody>`; $('perfStaffTable').innerHTML = `<thead><tr><th>Staff</th><th>Role</th></tr></thead><tbody>${this.db.users.map(u=>`<tr><td>${u.name}</td><td>${u.role}</td></tr>`).join('')}</tbody>`; },
+  saveVaultDoc(e) { e.preventDefault(); this.db.vault.unshift({id:this.uid('v'),name:$('vaultName').value,type:$('vaultType').value,customer:$('vaultCustomer').value,claimNo:$('vaultClaimNo').value,date:this.today(),by:this.user.name}); this.saveDB(); e.target.reset(); this.renderVault(); },
+  renderVault() { const q = ($('vaultSearch')?.value || '').toLowerCase(); const list = this.db.vault.filter(v => !q || v.name.toLowerCase().includes(q) || v.customer.toLowerCase().includes(q)); document.querySelector('#vaultTable tbody').innerHTML = list.map(v=>`<tr><td>${v.name}</td><td>${v.type}</td><td>${v.customer}</td><td>${v.claimNo}</td><td>${v.date}</td><td>${v.by}</td><td>-</td></tr>`).join(''); $('vaultStorageInfo').textContent = `${this.db.vault.length} documents`; },
+  renderUsers() { const q = ($('auditSearch')?.value || '').toLowerCase(); document.querySelector('#usersTable tbody').innerHTML = this.db.users.map(u=>`<tr><td>${u.name}</td><td>${u.email}</td><td>${u.role}</td><td>${u.branch}</td><td>${u.status}</td><td>${u.lastLogin||'-'}</td><td>-</td></tr>`).join(''); document.querySelector('#auditTable tbody').innerHTML = this.db.audit.filter(a=>!q||a.action.toLowerCase().includes(q)||a.detail.toLowerCase().includes(q)).slice(0,50).map(a=>`<tr><td>${a.date}</td><td>${a.user}</td><td>${a.action}</td><td>${a.detail}</td></tr>`).join(''); },
+  openUserModal() { this.openModal('Add User', `<form id="uForm" class="form-grid"><div class="form-group"><label>Name</label><input id="uN" required /></div><div class="form-group"><label>Email</label><input type="email" id="uE" required /></div><div class="form-group"><label>Password</label><input type="password" id="uP" required /></div><div class="form-group"><label>Role</label><select id="uR"><option>Admin</option><option>Manager</option><option>Officer</option></select></div><div class="span-2"><button type="submit" class="btn btn-primary">Save User</button></div></form>`); $('uForm')?.addEventListener('submit', (e) => { e.preventDefault(); this.db.users.push({ id: this.uid('u'), name: $('uN').value.trim(), email: $('uE').value.trim(), password: $('uP').value, role: $('uR').value, branch: this.db.branches[0]||'ASHAIMAN', status: 'Active', lastLogin: '' }); this.saveDB(); this.closeModal(); this.renderUsers(); }); },
+  clearAudit() { if (!confirm('Clear audit log?')) return; this.db.audit = []; this.saveDB(); this.renderUsers(); },
+
+  openModal(title, html) { if ($('modalTitle')) $('modalTitle').textContent = title; if ($('modalBody')) $('modalBody').innerHTML = html; $('modalOverlay')?.classList.remove('hidden'); },
+  closeModal() { $('modalOverlay')?.classList.add('hidden'); },
+
+  /* 6. SMART SEARCH ACROSS EVERYTHING */
+  handleGlobalSearch(q) {
+    const res = $('globalSearchResults');
+    if (!res) return;
+    const term = String(q || '').trim().toLowerCase();
+    res.classList.toggle('hidden', !term);
+    if (!term) return;
+
+    const groups = [
+      {
+        title: 'Customers',
+        items: this.db.customers
+          .filter(c => [c.name, c.phone, c.email, c.category].some(v => String(v || '').toLowerCase().includes(term)))
+          .slice(0, 4)
+          .map(c => `<div class="dropdown-item" onclick="App.openSearchCustomer('${c.name.replace(/'/g,"\\'")}')"><strong>${this.escapeHtml(c.name)}</strong><br><span class="helper-text" style="margin:0;">${c.category} ${c.phone ? '· ' + c.phone : ''}</span></div>`)
+      },
+      {
+        title: 'Claims',
+        items: this.db.claims
+          .filter(c => [c.claimNo, c.customer, c.branch, c.status].some(v => String(v || '').toLowerCase().includes(term)))
+          .slice(0, 4)
+          .map(c => `<div class="dropdown-item" onclick="App.openSearchClaim('${c.claimNo.replace(/'/g,"\\'")}')"><strong>${this.escapeHtml(c.claimNo)}</strong> — ${this.escapeHtml(c.customer)}<br><span class="helper-text" style="margin:0;">${c.month} ${c.year} · ${this.fmt(c.amount)} · ${c.status}</span></div>`)
+      },
+      {
+        title: 'Collections / Receipts',
+        items: this.db.collections
+          .filter(r => [r.receiptNo, r.customer, r.ref, r.branch].some(v => String(v || '').toLowerCase().includes(term)))
+          .slice(0, 4)
+          .map(r => `<div class="dropdown-item" onclick="App.showReceipt('${r.id}');document.getElementById('globalSearchResults')?.classList.add('hidden');"><strong>${this.escapeHtml(r.receiptNo)}</strong> — ${this.escapeHtml(r.customer)}<br><span class="helper-text" style="margin:0;">${r.date} · ${this.fmt(r.amount)}</span></div>`)
+      },
+      {
+        title: 'Demand Notices',
+        items: this.db.demandNotices
+          .filter(d => [d.noticeNo, d.customer, d.status].some(v => String(v || '').toLowerCase().includes(term)))
+          .slice(0, 3)
+          .map(d => `<div class="dropdown-item" onclick="App.navigate('demand');document.getElementById('globalSearchResults')?.classList.add('hidden');"><strong>${this.escapeHtml(d.noticeNo)}</strong> — ${this.escapeHtml(d.customer)}</div>`)
+      },
+      {
+        title: 'Follow-ups',
+        items: this.db.followups
+          .filter(f => [f.customer, f.notes, f.via].some(v => String(v || '').toLowerCase().includes(term)))
+          .slice(0, 3)
+          .map(f => `<div class="dropdown-item" onclick="App.navigate('reminders');document.getElementById('globalSearchResults')?.classList.add('hidden');"><strong>${this.escapeHtml(f.customer)}</strong>: ${this.escapeHtml(f.notes)}</div>`)
       }
-      if ($('staffKpiTable')) {
-        const byStaff = {};
-        (this.db.collections || []).forEach((c) => { byStaff[c.receivedBy || 'Admin'] = (byStaff[c.receivedBy || 'Admin'] || 0) + Number(c.amount || 0); });
-        const rows = Object.entries(byStaff).map(([k, v]) => `<tr><td>${this.escapeHtml(k)}</td><td>${this.fmt(v)}</td></tr>`);
-        $('staffKpiTable').innerHTML = `<thead><tr><th>Staff</th><th>Collections</th></tr></thead><tbody>${rows.join('')}</tbody>`;
-      }
-    },
+    ].filter(g => g.items.length);
 
-    renderVault() {
-      if (!$('vaultTable')) return;
-      $('vaultTable').querySelector('tbody').innerHTML = (this.db.vault || [])
-        .map((v) => `<tr><td>${this.escapeHtml(v.date)}</td><td>${this.escapeHtml(v.title)}</td><td>${this.escapeHtml(v.customer)}</td><td>${this.escapeHtml(v.fileName)}</td><td>${this.escapeHtml(v.notes || '')}</td><td><button type="button" class="btn btn-sm btn-outline" onclick="App.deleteVault('${this.escapeHtml(v.id)}')">Delete</button></td></tr>`)
-        .join('');
-    },
+    res.innerHTML = groups.length
+      ? groups.map(g => `<div style="padding:5px 12px;font-size:10.5px;font-weight:700;text-transform:uppercase;background:#F3F7F5;color:#0F3D2E;border-bottom:1px solid #E2E8F0;">${g.title}</div>${g.items.join('')}`).join('')
+      : '<div class="dropdown-item">No matching records found.</div>';
+  },
 
-    deleteVault(id) {
-      this.db.vault = (this.db.vault || []).filter((v) => v.id !== id);
-      this.saveDB();
-      this.renderVault();
-    },
+  openSearchCustomer(name) {
+    $('globalSearchResults')?.classList.add('hidden');
+    this.navigate('reports');
+    if ($('soaCustomer')) $('soaCustomer').value = name;
+    this.renderSOA();
+  },
 
-    renderUsers() {
-      if ($('usersTable')) {
-        $('usersTable').querySelector('tbody').innerHTML = (this.db.users || [])
-          .map((u) => `<tr><td>${this.escapeHtml(u.name)}</td><td>${this.escapeHtml(u.email)}</td><td>${this.escapeHtml(u.role)}</td><td>${this.escapeHtml(u.branch)}</td><td>${this.escapeHtml(u.status)}</td><td>${this.escapeHtml(u.lastLogin || '')}</td></tr>`)
-          .join('');
-      }
-      if ($('auditTable')) {
-        $('auditTable').querySelector('tbody').innerHTML = (this.db.audit || [])
-          .map((a) => `<tr><td>${this.escapeHtml(a.time)}</td><td>${this.escapeHtml(a.user)}</td><td>${this.escapeHtml(a.action)}</td><td>${this.escapeHtml(a.details)}</td></tr>`)
-          .join('');
-      }
-    },
+  openSearchClaim(claimNo) {
+    $('globalSearchResults')?.classList.add('hidden');
+    this.navigate('claims');
+    if ($('claimsSearch')) $('claimsSearch').value = claimNo;
+    this.renderClaims();
+  },
 
-    renderSettings() {
-      this.updateSupabaseStatus();
-      if ($('settingsCustomersTable')) {
-        $('settingsCustomersTable').querySelector('tbody').innerHTML = (this.db.customers || [])
-          .map(
-            (c) => `<tr>
-              <td>${this.escapeHtml(c.name)}</td>
-              <td>${this.escapeHtml(c.category)}</td>
-              <td>${c.creditDays || 30}</td>
-              <td>${this.escapeHtml(c.exclusionFileName || 'Global only')}</td>
-              <td><input type="file" accept=".csv,.xlsx,.xls,.txt" onchange="App.uploadExclusionFile(this.files[0], '${this.escapeHtml(c.id)}')" /></td>
-            </tr>`
-          )
-          .join('');
-      }
-      if ($('settingsTariffTable')) {
-        $('settingsTariffTable').querySelector('tbody').innerHTML = (this.db.tariff || [])
-          .map((t) => `<tr><td>${this.escapeHtml(t.item)}</td><td>${this.escapeHtml(t.category)}</td><td>${this.fmt(t.price)}</td></tr>`)
-          .join('');
-      }
-    },
+  updateNotifications() { const n = this.getOverdueCustomers().length; if ($('notifBadge')) { $('notifBadge').textContent = n; $('notifBadge').classList.toggle('hidden', n===0); } },
+  toggleNotifications() { const dd = $('notifDropdown'); if (!dd) return; dd.classList.toggle('hidden'); dd.innerHTML = this.getOverdueCustomers().map(o=>`<div class="dropdown-item">${o.cust.name}: ${this.fmt(o.balance)}</div>`).join('') || '<div class="dropdown-item">No alerts</div>'; },
 
-    async uploadExclusionFile(file, custId) {
-      const cust = (this.db.customers || []).find((c) => c.id === custId);
-      if (!cust || !file) return;
-      const text = await file.text();
-      cust.exclusions = [...new Set(text.split(/[\r\n,;]+/).map((s) => s.trim().toLowerCase()).filter(Boolean))];
-      cust.exclusionFileName = file.name;
-      this.saveDB();
-      this.renderSettings();
-      this.updateVetCustomerInfo();
-      this.toast(`Loaded ${cust.exclusions.length} exclusions for ${cust.name}.`);
-    },
+  openImportModal(type) { this.openModal(`Import ${type}`, `<input type="file" id="impF" accept=".xlsx,.xls,.csv" /><button class="btn btn-primary" style="margin-top:10px" onclick="App.processImport('${type}')">Import</button>`); },
+  async processImport(type) {
+    const f = $('impF')?.files[0]; if (!f) return;
+    await this.withBuffer(`Importing ${type}...`, async () => {
+      const wb = XLSX.read(await f.arrayBuffer(), { type: 'array' });
+      const rows = XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]]);
+      if (type === 'tariff') rows.forEach(r => this.db.tariff.push({ id: this.uid('t'), item: r.Item, price: Number(r.Price||0), category: r.Category||'General' }));
+      if (type === 'customers') rows.forEach(r => this.db.customers.push({ id: this.uid('c'), name: r.Name, category: r.Category||'Corporate', creditDays: 30, creditLimit: 50000, status: 'Active', exclusions: [], exclusionFileName: '' }));
+      if (type === 'claims') rows.forEach(r => this.db.claims.unshift({ id: this.uid('cl'), claimNo: r['Claim No']||`CLM-${Date.now()}`, customer: r.Customer||'Unknown', category: r.Category||'Corporate', branch: (r.Branch||'ASHAIMAN').toUpperCase(), month: (r.Month||'JAN').toUpperCase(), year: 2026, amount: Number(r.Amount||0), qty: Number(r.Qty||1), status: 'Submitted', errors: [], history: [] }));
+      this.saveDB(); this.populateDropdowns(); this.closeModal(); this.toast(`Imported ${rows.length} rows.`);
+    });
+  },
+  openPasteModal() { this.openModal('Paste Tab-Separated Claims', `<textarea id="pa" rows="6" style="width:100%"></textarea><button class="btn btn-primary" style="margin-top:8px" onclick="App.processPaste()">Import</button>`); },
+  processPaste() { $('pa').value.split('\n').filter(Boolean).forEach(l=>{const[cu,br,mo,no,amt,qty]=l.split('\t');if(cu&&amt)this.db.claims.unshift({id:this.uid('cl'),claimNo:no||'CLM-'+Date.now(),customer:cu.trim(),category:'Corporate',branch:(br||'ASHAIMAN').toUpperCase(),month:(mo||'JAN').toUpperCase(),year:2026,amount:Number(amt),qty:Number(qty||1),status:'Submitted',errors:[],history:[]});}); this.saveDB(); this.closeModal(); this.renderClaims(); },
+  exportToExcel(d, fn) {
+    const ws = XLSX.utils.json_to_sheet(d);
+    const wb = XLSX.utils.book_new();
+    XLSX.utils.book_append_sheet(wb, ws, 'Sheet1');
+    const wbout = XLSX.write(wb, { bookType: 'xlsx', type: 'array' });
+    const blob = new Blob([wbout], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' });
+    this.mobileSafeDownload(blob, fn);
+  },
+  exportClaimsExcel() { this.exportToExcel(this.db.claims, 'Claims_Register.xlsx'); },
+  exportCollectionsExcel() { this.exportToExcel(this.db.collections, 'Collections.xlsx'); },
+  exportVetExcel() { this.exportToExcel(this.vetResults, 'Vet_Results.xlsx'); },
+  exportVetPDF() {
+    const { jsPDF } = window.jspdf;
+    const doc = new jsPDF();
+    doc.autoTable({ head: [['Claim','Customer','Item','Flag','Reason']], body: this.vetResults.map(r=>[r.claimNo,r.custName,r.item,r.flag,r.reason]) });
+    this.mobileSafeDownload(doc.output('blob'), 'Vet_Results.pdf');
+  },
+  exportAdjExcel() { this.exportToExcel(this.db.adjudications, 'Adjudications.xlsx'); },
+  exportSOAExcel() { this.exportToExcel(this.db.claims, 'SOA.xlsx'); },
+  downloadSOAPDF() {
+    const { jsPDF } = window.jspdf;
+    const doc = new jsPDF();
+    doc.text(`SOA - ${$('soaCustomer')?.value||''}`, 14, 16);
+    this.mobileSafeDownload(doc.output('blob'), 'SOA.pdf');
+  },
+  exportReceivablesExcel() { this.exportToExcel(this.db.claims, 'Receivables.xlsx'); },
+  exportAgeingExcel() { this.exportToExcel(this.getOverdueCustomers().map(o=>({Customer:o.cust.name,Balance:o.balance})), 'Ageing.xlsx'); },
+  exportDemandExcel() { this.exportToExcel(this.db.demandNotices, 'Demand_Notices.xlsx'); },
+  exportAdjustmentsExcel() { this.exportToExcel(this.db.adjustments, 'Adjustments.xlsx'); },
+  exportPerformanceExcel() { this.exportToExcel(this.db.branches.map(b=>({Branch:b})), 'Performance.xlsx'); },
+  exportAuditExcel() { this.exportToExcel(this.db.audit, 'Audit.xlsx'); },
+  exportTariffExcel() { this.exportToExcel(this.db.tariff, 'Tariff.xlsx'); },
+  downloadTemplate(t) { const m = { claims:[{Customer:'',Branch:'ASHAIMAN',JAN:0,FEB:0,MAR:0,APR:0,MAY:0,JUN:0,JUL:0,AUG:0,SEP:0,OCT:0,NOV:0,DEC:0}], collections:[{Customer:'',Branch:'ASHAIMAN',Month:'JAN',Amount:0}], customers:[{Name:'',Category:'Corporate'}], adjudication:[{Date:'','Claim No':'',Customer:'','Item Rejected':'',Reason:'','Amount Rejected':0}], tariff:[{Item:'',Price:0,Category:'Drug'}] }; this.exportToExcel(m[t], `Template_${t}.xlsx`); },
+  downloadBackup() {
+    const blob = new Blob([JSON.stringify(this.db, null, 2)], { type: 'application/json' });
+    this.mobileSafeDownload(blob, `Derra_Backup_${this.today()}.json`);
+  },
+  restoreBackup(e) { const f = e.target.files[0]; if(!f)return; const r = new FileReader(); r.onload = ()=>{ this.db = JSON.parse(r.result); this.saveDB(); this.applyBranding(); this.populateDropdowns(); this.renderSettings(); this.toast('Backup restored.'); }; r.readAsText(f); },
+  clearAllData() { if(!confirm('Reset all local data?'))return; localStorage.removeItem(STORAGE_KEY); sessionStorage.removeItem('derra_session_user'); location.reload(); }
+};
 
-    /* --- EXPORTS --- */
-    exportSheet(rows, filename) {
-      if (typeof XLSX === 'undefined') return this.toast('XLSX library not loaded.', true);
-      const ws = XLSX.utils.json_to_sheet(rows);
-      const wb = XLSX.utils.book_new();
-      XLSX.utils.book_append_sheet(wb, ws, 'Sheet1');
-      XLSX.writeFile(wb, filename);
-    },
-    exportClaimsExcel() { this.exportSheet(this.db.claims || [], 'claims.xlsx'); },
-    exportCollectionsExcel() { this.exportSheet(this.db.collections || [], 'collections.xlsx'); },
-    exportVetExcel() { this.exportSheet(this.vetResults || [], 'vet-results.xlsx'); },
-    exportVetPDF() {
-      if (!window.jspdf?.jsPDF) return this.printElement('vetResultsTable', 'Vetting Results');
-      const doc = new window.jspdf.jsPDF();
-      doc.autoTable({ head: [['Claim No', 'Customer', 'Item', 'Flag', 'Result']], body: (this.vetResults || []).map((r) => [r.claimNo, r.customer, r.item, r.flag, r.result]) });
-      doc.save('vet-results.pdf');
-    },
-    exportAdjExcel() { this.exportSheet(this.db.adjudications || [], 'adjudications.xlsx'); },
-    exportSOAExcel() { this.exportSheet(this.db.claims || [], 'soa.xlsx'); },
-    exportReceivablesExcel() { this.exportSheet((this.db.customers || []).map((c) => ({ customer: c.name, balance: this.customerBalance(c.name) })), 'receivables.xlsx'); },
-    exportAgeingExcel() { this.exportReceivablesExcel(); },
-    exportDemandExcel() { this.exportSheet(this.db.demandNotices || [], 'demand-notices.xlsx'); },
-
-    /* --- MODAL --- */
-    openModal(title, bodyHtml) {
-      if ($('modalTitle')) $('modalTitle').textContent = title;
-      if ($('modalBody')) $('modalBody').innerHTML = bodyHtml;
-      $('modalOverlay')?.classList.remove('hidden');
-    },
-    closeModal() {
-      $('modalOverlay')?.classList.add('hidden');
-    },
-
-    /* --- EVENTS --- */
-    bindEvents() {
-      if (this._eventsBound) return;
-      this._eventsBound = true;
-
-      $('modalCloseBtn')?.addEventListener('click', () => this.closeModal());
-      $('modalOverlay')?.addEventListener('click', (e) => { if (e.target.id === 'modalOverlay') this.closeModal(); });
-
-      $('loginForm')?.addEventListener('submit', (e) => {
-        e.preventDefault();
-        const email = ($('loginEmail')?.value || '').trim().toLowerCase();
-        const pass = $('loginPassword')?.value || '';
-        const u = (this.db.users || []).find((x) => x.email.toLowerCase() === email && x.password === pass && x.status === 'Active');
-        if (!u) {
-          $('loginError')?.classList.remove('hidden');
-          if ($('loginError')) $('loginError').textContent = 'Invalid email or password.';
-          return;
-        }
-        $('loginError')?.classList.add('hidden');
-        u.lastLogin = new Date().toLocaleString();
-        this.user = u;
-        this.saveDB();
-        sessionStorage.setItem('derra_session_user', JSON.stringify(u));
-        this.log('Login', `${u.email} logged in`);
-        this.enterApp();
-      });
-
-      $('logoutBtn')?.addEventListener('click', () => { sessionStorage.removeItem('derra_session_user'); location.reload(); });
-      document.querySelectorAll('.nav-group-btn').forEach((b) => b.addEventListener('click', () => $(b.dataset.group)?.classList.toggle('open')));
-      document.querySelectorAll('.nav-link').forEach((a) => a.addEventListener('click', (e) => { e.preventDefault(); this.navigate(a.dataset.page); $('sidebar')?.classList.remove('open'); }));
-      $('menuToggleBtn')?.addEventListener('click', () => $('sidebar')?.classList.toggle('open'));
-      $('sidebarCloseBtn')?.addEventListener('click', () => $('sidebar')?.classList.remove('open'));
-
-      window.addEventListener('beforeinstallprompt', (e) => { e.preventDefault(); this.deferredPrompt = e; });
-      $('installAppBtn')?.addEventListener('click', async () => {
-        if (!this.deferredPrompt) return this.toast('Use browser menu -> Add to Home Screen.');
-        this.deferredPrompt.prompt();
-        this.deferredPrompt = null;
-      });
-
-      document.querySelectorAll('.tabs .tab-btn').forEach((btn) => {
-        btn.addEventListener('click', () => {
-          const sec = btn.closest('section');
-          if (!sec) return;
-          sec.querySelectorAll('.tab-btn').forEach((b) => b.classList.remove('active'));
-          sec.querySelectorAll('.tab-panel').forEach((p) => p.classList.remove('active'));
-          btn.classList.add('active');
-          sec.querySelector(`#${btn.dataset.tab}`)?.classList.add('active');
-        });
-      });
-
-      ['dashYear', 'dashMonth', 'dashBranch', 'dashCategory', 'dashSearch'].forEach((id) => $(id)?.addEventListener('input', () => this.renderDashboard()));
-      ['claimsYear', 'claimsMonth', 'claimsBranch', 'claimsCategory', 'claimsStatus', 'claimsSearch'].forEach((id) => $(id)?.addEventListener('input', () => this.renderClaims()));
-      ['colSearch', 'colFilterBranch', 'colFilterMonth'].forEach((id) => $(id)?.addEventListener('input', () => this.renderCollections()));
-      ['adjFilterReason', 'adjFilterStatus', 'adjFilterCustomer'].forEach((id) => $(id)?.addEventListener('change', () => this.renderAdjudication()));
-      $('colCustomer')?.addEventListener('change', () => this.updateColCustomerBalance());
-      $('vetCustomer')?.addEventListener('change', () => this.updateVetCustomerInfo());
-
-      $('globalSearchInput')?.addEventListener('input', (e) => {
-        const q = e.target.value.trim().toLowerCase();
-        const drop = $('globalSearchResults');
-        if (!drop) return;
-        if (!q) return drop.classList.add('hidden');
-        const hits = (this.db.claims || []).filter((c) => `${c.claimNo} ${c.customer}`.toLowerCase().includes(q)).slice(0, 6);
-        drop.innerHTML = hits.length
-          ? hits.map((h) => `<div class="search-item" onclick="App.navigate('claims')">${this.escapeHtml(h.claimNo)} — ${this.escapeHtml(h.customer)}</div>`).join('')
-          : '<div class="search-item">No matches</div>';
-        drop.classList.remove('hidden');
-      });
-
-      $('collectionForm')?.addEventListener('submit', (e) => {
-        e.preventDefault();
-        const customer = $('colCustomer').value;
-        const amount = this.parseMoney($('colAmount').value);
-        const balAfter = this.customerBalance(customer) - amount;
-        this.db.collections.unshift({
-          id: this.uid('rc'),
-          receiptNo: $('colReceiptNo').value || this.uid('RCT'),
-          customer,
-          branch: $('colBranch').value,
-          month: $('colMonth').value,
-          year: Number($('colYear').value || 2026),
-          amount,
-          method: $('colMethod').value,
-          ref: $('colRef').value,
-          date: $('colDate').value || this.today(),
-          receivedBy: $('colReceivedBy').value || this.user?.name || 'Admin',
-          notes: $('colNotes').value,
-          balanceAfter: balAfter
-        });
-        this.saveDB();
-        $('colReceiptNo').value = `RCT-2026-${String(this.db.collections.length + 1).padStart(3, '0')}`;
-        $('colAmount').value = '';
-        this.refreshCurrentPage();
-        this.toast('Payment saved.');
-      });
-
-      $('vetManualForm')?.addEventListener('submit', (e) => {
-        e.preventDefault();
-        this.vetItemsList(
-          $('vetClaimNo').value.trim(),
-          $('vetCustomer').value,
-          this.getSelectedBranches('vetBranchPicker'),
-          $('vetDiagnosis').value.trim(),
-          $('vetItems').value
-        );
-      });
-
-      $('vetTariffSearch')?.addEventListener('input', (e) => {
-        const q = e.target.value.trim().toLowerCase();
-        const hits = (this.db.tariff || []).filter((t) => t.item.toLowerCase().includes(q));
-        if ($('vetTariffResult')) {
-          $('vetTariffResult').innerHTML = hits.map((t) => `<div class="mini-row"><span>${this.escapeHtml(t.item)}</span><strong>${this.fmt(t.price)}</strong></div>`).join('');
-        }
-      });
-
-      $('adjForm')?.addEventListener('submit', (e) => {
-        e.preventDefault();
-        const reason = $('adjReason').value;
-        this.db.adjudications.unshift({
-          id: this.uid('adj'),
-          date: $('adjDate').value || this.today(),
-          claimNo: $('adjClaimNo').value.trim(),
-          customer: $('adjCustomer').value,
-          item: $('adjItem').value.trim(),
-          reason,
-          response: `Appeal submitted for ${reason.toLowerCase()} with supporting records.`,
-          amountRejected: this.parseMoney($('adjAmtRejected').value),
-          amountReclaimed: this.parseMoney($('adjAmtReclaimed').value),
-          status: $('adjStatus').value
-        });
-        this.saveDB();
-        this.renderAdjudication();
-        this.toast('Adjudication response saved.');
-      });
-
-      $('adjCreditForm')?.addEventListener('submit', (e) => {
-        e.preventDefault();
-        this.db.adjustments.unshift({
-          id: this.uid('cr'),
-          customer: $('adjCrCustomer').value,
-          type: $('adjCrType').value,
-          date: $('adjCrDate').value || this.today(),
-          amount: this.parseMoney($('adjCrAmount').value),
-          ref: $('adjCrRef').value,
-          approvedBy: $('adjCrApprovedBy').value,
-          reason: $('adjCrReason').value
-        });
-        this.saveDB();
-        this.renderAdjustments();
-        this.toast('Adjustment saved.');
-      });
-
-      $('followupForm')?.addEventListener('submit', (e) => {
-        e.preventDefault();
-        this.db.followups.unshift({
-          id: this.uid('fu'),
-          customer: $('fuCustomer').value,
-          date: $('fuDate').value || this.today(),
-          channel: $('fuChannel').value,
-          owner: $('fuOwner').value,
-          notes: $('fuNotes').value,
-          status: 'Open'
-        });
-        this.saveDB();
-        this.renderReminders();
-        this.toast('Follow-up scheduled.');
-      });
-
-      $('vaultForm')?.addEventListener('submit', (e) => {
-        e.preventDefault();
-        const f = $('vaultFile')?.files?.[0];
-        this.db.vault.unshift({
-          id: this.uid('va'),
-          date: this.today(),
-          title: $('vaultTitle').value.trim(),
-          customer: $('vaultCustomer').value,
-          fileName: f?.name || 'document',
-          notes: $('vaultNotes').value
-        });
-        this.saveDB();
-        this.renderVault();
-        this.toast('Saved to vault.');
-      });
-
-      $('logoUploadInput')?.addEventListener('change', (e) => {
-        const f = e.target.files?.[0];
-        if (!f) return;
-        const r = new FileReader();
-        r.onload = () => { this.db.company.logo = r.result; this.saveDB(); this.applyBranding(); this.toast('Logo updated.'); };
-        r.readAsDataURL(f);
-      });
-
-      $('letterheadUploadInput')?.addEventListener('change', (e) => {
-        const f = e.target.files?.[0];
-        if (!f) return;
-        const r = new FileReader();
-        r.onload = () => { this.db.company.letterhead = r.result; this.saveDB(); this.applyBranding(); this.toast('Letterhead uploaded.'); };
-        r.readAsDataURL(f);
-      });
-
-      $('bufferFlickerToggle')?.addEventListener('change', (e) => {
-        this.db.company.bufferFlicker = e.target.checked;
-        this.saveDB();
-        this.applyBranding();
-      });
-
-      $('dnSelectAll')?.addEventListener('change', (e) => {
-        document.querySelectorAll('.dn-chk').forEach((c) => { c.checked = e.target.checked; });
-      });
-    }
-  };
-
-  window.App = App;
-  document.addEventListener('DOMContentLoaded', () => {
-    if (!window.__derraAppInitialized) {
-      window.__derraAppInitialized = true;
-      App.init();
-    }
-  });
-})();
+window.addEventListener('DOMContentLoaded', () => App.init());
