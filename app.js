@@ -1,9 +1,7 @@
 /* Derra® Claims Book - app.js - FULL FILE */
-const STORAGE_KEY = 'derra_claims_book_v1';
-const MONTHS = ['JAN','FEB','MAR','APR','MAY','JUN','JUL','AUG','SEP','OCT','NOV','DEC'];
-const CATEGORIES = ['NHIS','Private Insurance','Corporate','Cash'];
-const CLAIM_STATUSES = ['Submitted','Vetted','Adjudicated','Queried','Paid','Rejected'];
-const $ = (id) => document.getElementById(id);
+const SUPABASE_URL = "https://njhyysgrahckvnvnkbtc.supabase.co";
+const SUPABASE_KEY = "sb_publishable_YyDFnoXZun2EsrZ0iA0QkQ_ZALUmaM2";
+const supabaseClient = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
 
 const SVG_ICONS = {
   dashboard: '<svg class="ico-svg" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="7" height="9" rx="1"/><rect x="14" y="3" width="7" height="5" rx="1"/><rect x="14" y="12" width="7" height="9" rx="1"/><rect x="3" y="16" width="7" height="5" rx="1"/></svg>',
@@ -130,32 +128,43 @@ const App = {
 
   loadDB() {
     try {
-      const raw = localStorage.getItem(STORAGE_KEY);
-      const base = this.defaultDB();
-      const parsed = raw ? JSON.parse(raw) : null;
-      this.db = parsed
-        ? { ...base, ...parsed, company: { ...base.company, ...(parsed.company || {}) }, ai: { ...base.ai, ...(parsed.ai || {}) } }
-        : base;
-      if (!Array.isArray(this.db.users) || !this.db.users.length) {
-        this.db.users = base.users;
-      }
-      if (!raw) this.saveDB();
+       async loadFromCloud() {
+    try {
+      const [cust, claims, colls, sett] = await Promise.all([
+        supabaseClient.from('customers').select('data'),
+        supabaseClient.from('claims').select('data'),
+        supabaseClient.from('collections').select('data'),
+        supabaseClient.from('settings').select('data')
+      ]);
+      this.db = {
+        customers: (cust.data || []).map(r => r.data),
+        claims: (claims.data || []).map(r => r.data),
+        collections: (colls.data || []).map(r => r.data),
+        settings: (sett.data && sett.data[0]) ? sett.data[0].data : {}
+      };
+      // Keep a local backup too, so app works offline
+      localStorage.setItem('derra_db_backup', JSON.stringify(this.db));
+      console.log('Loaded from Supabase:', this.db.claims.length, 'claims');
     } catch (e) {
-      this.db = this.defaultDB();
+      console.log('Cloud load failed, using local backup', e);
+      const local = localStorage.getItem('derra_db_backup');
+      if (local) this.db = JSON.parse(local);
     }
-  },
+  }
 
-  saveDB() { localStorage.setItem(STORAGE_KEY, JSON.stringify(this.db)); },
-  log(action, detail) { this.db.audit.unshift({ date: new Date().toLocaleString(), user: this.user ? this.user.name : 'System', action, detail }); if (this.db.audit.length > 500) this.db.audit.pop(); this.saveDB(); },
-  toast(msg, isErr = false) { const el = document.createElement('div'); el.className = 'toast' + (isErr ? ' error' : ''); el.textContent = msg; $('toastContainer')?.appendChild(el); setTimeout(() => el.remove(), 3400); },
-  fmt(n) { const cur = (this.db?.company?.currency) || 'GHS'; return `${cur} ${Number(n || 0).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`; },
-  escapeHtml(str) { return String(str ?? '').replace(/[&<>"']/g, m => ({ '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;' }[m])); },
-  today() { return new Date().toISOString().split('T')[0]; },
-  uid(p = 'id') { return p + '_' + Math.random().toString(36).slice(2, 9); },
-  monthIndex(m) { return MONTHS.indexOf(m); },
-  dueDateFor(year, month, creditDays = 30) { const m = this.monthIndex(month); const d = new Date(Number(year), m >= 0 ? m : 0, 28); d.setDate(d.getDate() + Number(creditDays || 30)); return d; },
-  daysBetween(d1, d2) { return Math.floor((d2 - d1) / (1000 * 60 * 60 * 24)); },
+  async saveToCloud(table, item) {
+    // item must have an id - if not, create one
+    if (!item.id) item.id = 'id_' + Date.now() + '_' + Math.random().toString(36).slice(2,7);
+    const { error } = await supabaseClient.from(table).upsert({ id: item.id, data: item });
+    if (error) console.log('Save failed:', table, error.message);
+    // Also save local backup
+    localStorage.setItem('derra_db_backup', JSON.stringify(this.db));
+  }
 
+  async deleteFromCloud(table, id) {
+    await supabaseClient.from(table).delete().eq('id', id);
+    localStorage.setItem('derra_db_backup', JSON.stringify(this.db));
+  }
   parseMoney(v) {
     if (v == null || v === '') return 0;
     let s = String(v).trim();
