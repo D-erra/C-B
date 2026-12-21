@@ -596,7 +596,6 @@ const App = {
     const old = new Map(this.db[table].map((x) => [x.id, x]));
     this.db[table] = cloudRows.map((r) => {
       const item = { ...old.get(r.id), ...this.fromRow(table, r) };
-      if (table === 'claims') item.qty = 1;
       if (table === 'customers') item.exclusions = item.exclusions || [];
       this.db.synced[table][item.id] = this.hashRow(this.toRow(table, item));
       return item;
