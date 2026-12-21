@@ -1,6 +1,5 @@
 <!DOCTYPE html>
 <html lang="en">
-  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
@@ -17,6 +16,7 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@300;400;500;600;700&display=swap" rel="stylesheet" />
   <link rel="stylesheet" href="style.css" />
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
   <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/jspdf@2.5.1/dist/jspdf.umd.min.js"></script>
@@ -334,25 +334,25 @@
               <h3>Receive Payment</h3>
               <form id="collectionForm" class="form-grid">
                 <div class="form-group span-2">
-                  <label>Customer (Balance Shown)</label>
+                  <label for="colCustomer">Customer (Balance Shown)</label>
                   <select id="colCustomer" required></select>
                   <small id="colCustomerBalance" class="helper-text"></small>
                 </div>
-                <div class="form-group"><label>Branch</label><select id="colBranch"></select></div>
-                <div class="form-group"><label>Month</label><select id="colMonth"></select></div>
-                <div class="form-group"><label>Year</label><select id="colYear"><option>2025</option><option selected>2026</option><option>2027</option></select></div>
-                <div class="form-group"><label>Amount</label><input type="number" step="0.01" id="colAmount" required /></div>
+                <div class="form-group"><label for="colBranch">Branch</label><select id="colBranch"></select></div>
+                <div class="form-group"><label for="colMonth">Month</label><select id="colMonth"></select></div>
+                <div class="form-group"><label for="colYear">Year</label><select id="colYear"><option>2025</option><option selected>2026</option><option>2027</option></select></div>
+                <div class="form-group"><label for="colAmount">Amount</label><input type="number" step="0.01" id="colAmount" required /></div>
                 <div class="form-group">
-                  <label>Payment Method</label>
+                  <label for="colMethod">Payment Method</label>
                   <select id="colMethod">
                     <option>Cash</option><option>Bank Transfer</option><option>Cheque</option><option>Mobile Money</option><option>Card</option>
                   </select>
                 </div>
-                <div class="form-group"><label>Receipt No (Auto)</label><input type="text" id="colReceiptNo" readonly /></div>
-                <div class="form-group"><label>Reference</label><input type="text" id="colRef" /></div>
-                <div class="form-group"><label>Date Received</label><input type="date" id="colDate" required /></div>
-                <div class="form-group"><label>Received By</label><input type="text" id="colReceivedBy" /></div>
-                <div class="form-group"><label>Notes</label><input type="text" id="colNotes" /></div>
+                <div class="form-group"><label for="colReceiptNo">Receipt No (Auto)</label><input type="text" id="colReceiptNo" readonly /></div>
+                <div class="form-group"><label for="colRef">Reference</label><input type="text" id="colRef" /></div>
+                <div class="form-group"><label for="colDate">Date Received</label><input type="date" id="colDate" required /></div>
+                <div class="form-group"><label for="colReceivedBy">Received By</label><input type="text" id="colReceivedBy" /></div>
+                <div class="form-group"><label for="colNotes">Notes</label><input type="text" id="colNotes" /></div>
                 <div class="span-2"><button type="submit" class="btn btn-primary">Save Payment &amp; Generate Receipt</button></div>
               </form>
             </div>
@@ -391,16 +391,16 @@
             <div class="card">
               <h3>Tightened Claim Vetting</h3>
               <form id="vetManualForm" class="form-grid">
-                <div class="form-group"><label>Claim Number</label><input type="text" id="vetClaimNo" required placeholder="CLM-2026-010" /></div>
-                <div class="form-group"><label>Customer</label><select id="vetCustomer"></select></div>
-                <div class="form-group"><label>Amount</label><input type="number" step="0.01" id="vetAmount" required /></div>
-                <div class="form-group"><label>Qty</label><input type="number" id="vetQty" value="1" required /></div>
+                <div class="form-group"><label for="vetClaimNo">Claim Number</label><input type="text" id="vetClaimNo" required placeholder="CLM-2026-010" /></div>
+                <div class="form-group"><label for="vetCustomer">Customer</label><select id="vetCustomer"></select></div>
+                <div class="form-group"><label for="vetAmount">Amount</label><input type="number" step="0.01" id="vetAmount" required /></div>
+                <div class="form-group"><label for="vetQty">Qty</label><input type="number" id="vetQty" value="1" required /></div>
                 <div class="form-group span-2">
                   <label>Branches (Select All or Specific)</label>
                   <div id="vetBranchPicker" class="branch-picker"></div>
                 </div>
-                <div class="form-group span-2"><label>Diagnosis on Claims</label><input type="text" id="vetDiagnosis" required placeholder="e.g. Malaria, Hypertension" /></div>
-                <div class="form-group span-2"><label>Items (comma separated drugs/services)</label><textarea id="vetItems" rows="2" required placeholder="Paracetamol 500mg, Artemether Lumefantrine"></textarea></div>
+                <div class="form-group span-2"><label for="vetDiagnosis">Diagnosis on Claims</label><input type="text" id="vetDiagnosis" required placeholder="e.g. Malaria, Hypertension" /></div>
+                <div class="form-group span-2"><label for="vetItems">Items (comma separated drugs/services)</label><textarea id="vetItems" rows="2" required placeholder="Paracetamol 500mg, Artemether Lumefantrine"></textarea></div>
                 <div class="span-2">
                   <div id="vetCustomerExclusionInfo" class="alert alert-warning" style="margin-bottom:10px;"></div>
                   <div class="btn-row">
@@ -414,13 +414,13 @@
             <div class="card">
               <h3>Bulk File Vetting &amp; Instant Tariff Lookup</h3>
               <div class="form-group">
-                <label>Upload Claim File (Excel / CSV)</label>
+                <label for="vetBulkFile">Upload Claim File (Excel / CSV)</label>
                 <input type="file" id="vetBulkFile" accept=".xlsx,.xls,.csv,.txt" />
                 <button type="button" class="btn btn-secondary" style="margin-top:8px;" onclick="App.runBulkVet()">Vet Uploaded File</button>
               </div>
               <hr class="sep" />
               <div class="form-group">
-                <label>Tariff Price Search</label>
+                <label for="vetTariffSearch">Tariff Price Search</label>
                 <input type="search" id="vetTariffSearch" placeholder="Type drug or service name..." />
                 <div id="vetTariffResult" class="mini-list" style="margin-top:8px;"></div>
               </div>
@@ -460,20 +460,20 @@
           <div class="card">
             <h3>Add Adjudication Rejection &amp; Generate Response</h3>
             <form id="adjForm" class="form-grid">
-              <div class="form-group"><label>Date</label><input type="date" id="adjDate" required /></div>
-              <div class="form-group"><label>Claim Number</label><input type="text" id="adjClaimNo" required /></div>
-              <div class="form-group"><label>Customer</label><select id="adjCustomer"></select></div>
-              <div class="form-group"><label>Item Rejected</label><input type="text" id="adjItem" required /></div>
+              <div class="form-group"><label for="adjDate">Date</label><input type="date" id="adjDate" required /></div>
+              <div class="form-group"><label for="adjClaimNo">Claim Number</label><input type="text" id="adjClaimNo" required /></div>
+              <div class="form-group"><label for="adjCustomer">Customer</label><select id="adjCustomer"></select></div>
+              <div class="form-group"><label for="adjItem">Item Rejected</label><input type="text" id="adjItem" required /></div>
               <div class="form-group">
-                <label>Reasons</label>
+                <label for="adjReason">Reasons</label>
                 <select id="adjReason">
                   <option>Excluded Item</option><option>Incomplete Documentation</option><option>Wrong Diagnosis</option><option>Overpriced</option><option>Duplicate Claim</option>
                 </select>
               </div>
-              <div class="form-group"><label>Amount Rejected</label><input type="number" step="0.01" id="adjAmtRejected" required /></div>
-              <div class="form-group"><label>Amount Reclaimed</label><input type="number" step="0.01" id="adjAmtReclaimed" /></div>
+              <div class="form-group"><label for="adjAmtRejected">Amount Rejected</label><input type="number" step="0.01" id="adjAmtRejected" required /></div>
+              <div class="form-group"><label for="adjAmtReclaimed">Amount Reclaimed</label><input type="number" step="0.01" id="adjAmtReclaimed" /></div>
               <div class="form-group">
-                <label>Status</label>
+                <label for="adjStatus">Status</label>
                 <select id="adjStatus"><option>Pending</option><option>Responded</option><option>Resolved</option></select>
               </div>
               <div class="span-2 btn-row">
@@ -576,13 +576,17 @@
             <div class="filter-bar" style="margin-bottom:10px;">
               <select id="dnFilterCat"><option value="ALL">All Categories</option><option>NHIS</option><option>Private Insurance</option><option>Corporate</option></select>
               <select id="dnFilterBranch"><option value="ALL">All Branches</option></select>
-              <select id="dnFilterDays"><option value="ALL">All Overdue Days</option><option value="1-30">1-30 Days</option><option value="31-60">31-60 Days</option><option value="61-90">61-90 Days</option><option value="90+">90+ Days</option></select>
-              <input type="search" id="dnSearch" placeholder="Search customer..." />
+              <select id="dnFilterDays">
+                <option value="ALL">All Overdue Days</option>
+                <option value="30">30+ Days</option>
+                <option value="60">60+ Days</option>
+                <option value="90">90+ Days</option>
+              </select>
             </div>
             <div class="table-wrap">
-              <table class="table" id="demandOverdueTable">
+              <table class="table" id="demandEligibleTable">
                 <thead>
-                  <tr><th><input type="checkbox" id="dnSelectAll" /></th><th>Customer</th><th>Category</th><th>Credit Period</th><th>Due Date</th><th>Days Overdue</th><th>Total Claims</th><th>Total Collections</th><th>Balance Due</th><th>Action</th></tr>
+                  <tr><th><input type="checkbox" id="dnSelectAll" /></th><th>Customer</th><th>Category</th><th>Balance</th><th>Overdue Days</th><th>Action</th></tr>
                 </thead>
                 <tbody></tbody>
               </table>
@@ -590,33 +594,36 @@
           </div>
 
           <div class="card">
-            <h3>Demand Notices Log</h3>
+            <h3>Issued Demand Notices</h3>
             <div class="table-wrap">
-              <table class="table" id="demandLogTable">
-                <thead><tr><th>Date</th><th>Demand No</th><th>Customer</th><th>Amount</th><th>Deadline</th><th>Status</th><th>Action</th></tr></thead>
+              <table class="table" id="demandIssuedTable">
+                <thead>
+                  <tr><th>Notice No</th><th>Date</th><th>Customer</th><th>Amount</th><th>Due Date</th><th>Status</th><th>Actions</th></tr>
+                </thead>
                 <tbody></tbody>
               </table>
             </div>
           </div>
         </section>
 
-        <!-- 8. ADJUSTMENTS & CREDIT NOTES -->
+        <!-- 8. ADJUSTMENTS & CREDITS -->
         <section id="page-adjustments" class="page">
           <div class="card">
-            <h3>Record Credit Note / Write-off / Adjustment</h3>
-            <form id="adjtForm" class="form-grid">
-              <div class="form-group"><label>Customer</label><select id="adjtCustomer"></select></div>
-              <div class="form-group"><label>Type</label><select id="adjtType"><option>Credit Note</option><option>Write-off</option><option>Adjustment</option><option>Discount</option></select></div>
-              <div class="form-group"><label>Date</label><input type="date" id="adjtDate" required /></div>
-              <div class="form-group"><label>Amount</label><input type="number" step="0.01" id="adjtAmount" required /></div>
-              <div class="form-group"><label>Reason</label><select id="adjtReason"><option>Short-paid by Insurance</option><option>Uncollectible</option><option>Error Correction</option><option>Goodwill Discount</option><option>Duplicate Claim Reversal</option></select></div>
-              <div class="form-group"><label>Reference</label><input type="text" id="adjtRef" /></div>
-              <div class="form-group"><label>Approved By</label><input type="text" id="adjtApprovedBy" /></div>
-              <div class="form-group"><label>Notes</label><input type="text" id="adjtNotes" /></div>
-              <div class="span-2 btn-row">
-                <button type="submit" class="btn btn-primary">Save Adjustment</button>
-                <button type="button" class="btn btn-outline" onclick="App.exportAdjustmentsExcel()">Export Excel</button>
+            <h3>Record Credit Note / Debit Note / Write-Off</h3>
+            <form id="adjCreditForm" class="form-grid">
+              <div class="form-group"><label for="adjCrCustomer">Customer</label><select id="adjCrCustomer" required></select></div>
+              <div class="form-group">
+                <label for="adjCrType">Type</label>
+                <select id="adjCrType">
+                  <option>Credit Note</option><option>Debit Note</option><option>Write-Off</option>
+                </select>
               </div>
+              <div class="form-group"><label for="adjCrDate">Date</label><input type="date" id="adjCrDate" required /></div>
+              <div class="form-group"><label for="adjCrAmount">Amount</label><input type="number" step="0.01" id="adjCrAmount" required /></div>
+              <div class="form-group"><label for="adjCrRef">Reference</label><input type="text" id="adjCrRef" /></div>
+              <div class="form-group"><label for="adjCrApprovedBy">Approved By</label><input type="text" id="adjCrApprovedBy" /></div>
+              <div class="form-group span-2"><label for="adjCrReason">Reason / Notes</label><input type="text" id="adjCrReason" required /></div>
+              <div class="span-2"><button type="submit" class="btn btn-primary">Save Adjustment</button></div>
             </form>
           </div>
 
@@ -624,7 +631,9 @@
             <h3>Adjustments Register</h3>
             <div class="table-wrap">
               <table class="table" id="adjustmentsTable">
-                <thead><tr><th>Date</th><th>Customer</th><th>Type</th><th>Amount</th><th>Reason</th><th>Reference</th><th>Approved By</th><th>Action</th></tr></thead>
+                <thead>
+                  <tr><th>Date</th><th>Customer</th><th>Type</th><th>Amount</th><th>Reason</th><th>Reference</th><th>Approved By</th><th>Action</th></tr>
+                </thead>
                 <tbody></tbody>
               </table>
             </div>
@@ -633,255 +642,183 @@
 
         <!-- 9. REMINDERS & FOLLOW-UPS -->
         <section id="page-reminders" class="page">
-          <div class="grid-2">
-            <div class="card">
-              <h3>Auto Reminders</h3>
-              <div class="table-wrap">
-                <table class="table" id="remindersTable">
-                  <thead><tr><th>Customer</th><th>Type</th><th>Amount</th><th>Due Date</th><th>Status</th><th>Action</th></tr></thead>
-                  <tbody></tbody>
-                </table>
+          <div class="card">
+            <h3>Schedule Follow-Up</h3>
+            <form id="followupForm" class="form-grid">
+              <div class="form-group"><label for="fuCustomer">Customer</label><select id="fuCustomer" required></select></div>
+              <div class="form-group"><label for="fuDate">Follow-Up Date</label><input type="date" id="fuDate" required /></div>
+              <div class="form-group">
+                <label for="fuChannel">Channel</label>
+                <select id="fuChannel"><option>Phone</option><option>Email</option><option>WhatsApp</option><option>Visit</option></select>
               </div>
-            </div>
+              <div class="form-group"><label for="fuOwner">Assigned To</label><input type="text" id="fuOwner" /></div>
+              <div class="form-group span-2"><label for="fuNotes">Notes</label><input type="text" id="fuNotes" required /></div>
+              <div class="span-2"><button type="submit" class="btn btn-primary">Add Follow-Up</button></div>
+            </form>
+          </div>
 
-            <div class="card">
-              <h3>Log Customer Follow-up</h3>
-              <form id="followupForm" class="form-grid">
-                <div class="form-group"><label>Customer</label><select id="fuCustomer"></select></div>
-                <div class="form-group"><label>Date</label><input type="date" id="fuDate" required /></div>
-                <div class="form-group"><label>Contacted Via</label><select id="fuVia"><option>Call</option><option>WhatsApp</option><option>Email</option><option>Visit</option></select></div>
-                <div class="form-group"><label>Spoke To</label><input type="text" id="fuSpokeTo" /></div>
-                <div class="form-group"><label>Amount Promised</label><input type="number" step="0.01" id="fuPromisedAmt" /></div>
-                <div class="form-group"><label>Next Follow-up</label><input type="date" id="fuNextDate" /></div>
-                <div class="form-group span-2"><label>Notes / What They Promised</label><input type="text" id="fuNotes" required /></div>
-                <div class="span-2"><button type="submit" class="btn btn-primary">Save Follow-up</button></div>
-              </form>
-              <hr class="sep" />
-              <div id="followupList" class="mini-list"></div>
+          <div class="card">
+            <h3>Follow-Up Queue</h3>
+            <div class="table-wrap">
+              <table class="table" id="followupsTable">
+                <thead>
+                  <tr><th>Date</th><th>Customer</th><th>Channel</th><th>Owner</th><th>Notes</th><th>Status</th><th>Action</th></tr>
+                </thead>
+                <tbody></tbody>
+              </table>
             </div>
           </div>
         </section>
 
-        <!-- 10. BRANCH & STAFF PERFORMANCE -->
+        <!-- 10. BRANCH & STAFF KPI -->
         <section id="page-performance" class="page">
-          <div class="action-bar">
-            <h3>Branch &amp; Staff Performance</h3>
-            <div class="btn-row">
-              <button type="button" class="btn btn-outline" onclick="App.exportPerformanceExcel()">Export Excel</button>
-              <button type="button" class="btn btn-outline" onclick="App.printElement('perfBranchTable', 'Branch Performance')">Print</button>
+          <div class="grid-2">
+            <div class="card">
+              <h3>Branch Performance</h3>
+              <div class="table-wrap"><table class="table" id="branchKpiTable"></table></div>
+            </div>
+            <div class="card">
+              <h3>Staff Collection Performance</h3>
+              <div class="table-wrap"><table class="table" id="staffKpiTable"></table></div>
             </div>
           </div>
-          <div class="charts-grid">
-            <div class="card"><h3>Branch Collection Rate %</h3><div class="chart-box"><canvas id="chartPerfBranch"></canvas></div></div>
-            <div class="card"><h3>Staff Activity</h3><div class="chart-box"><canvas id="chartPerfStaff"></canvas></div></div>
-          </div>
-          <div class="card"><h3>Branch Performance</h3><div class="table-wrap"><table class="table" id="perfBranchTable"></table></div></div>
-          <div class="card"><h3>Staff Performance</h3><div class="table-wrap"><table class="table" id="perfStaffTable"></table></div></div>
         </section>
 
         <!-- 11. DOCUMENT VAULT -->
         <section id="page-vault" class="page">
           <div class="card">
-            <div class="action-bar">
-              <h3>Document Vault</h3>
-              <span id="vaultStorageInfo" class="pill pill-green">0 documents</span>
-            </div>
+            <h3>Upload Supporting Document</h3>
             <form id="vaultForm" class="form-grid">
-              <div class="form-group"><label>Document Name</label><input type="text" id="vaultName" required /></div>
-              <div class="form-group"><label>Type</label><select id="vaultType"><option>Claim Form</option><option>Adjudication Letter</option><option>Receipt</option><option>Demand Notice</option><option>Contract</option><option>NHIS Accreditation</option><option>ID / TIN</option></select></div>
-              <div class="form-group"><label>Customer</label><select id="vaultCustomer"></select></div>
-              <div class="form-group"><label>Linked Claim No</label><input type="text" id="vaultClaimNo" /></div>
-              <div class="span-2"><button type="submit" class="btn btn-primary">Add to Vault</button></div>
+              <div class="form-group"><label for="vaultTitle">Title</label><input type="text" id="vaultTitle" required /></div>
+              <div class="form-group"><label for="vaultCustomer">Customer</label><select id="vaultCustomer"></select></div>
+              <div class="form-group"><label for="vaultFile">File</label><input type="file" id="vaultFile" required /></div>
+              <div class="form-group"><label for="vaultNotes">Notes</label><input type="text" id="vaultNotes" /></div>
+              <div class="span-2"><button type="submit" class="btn btn-primary">Save to Vault</button></div>
             </form>
           </div>
+
           <div class="card">
-            <input type="search" id="vaultSearch" placeholder="Search documents..." style="margin-bottom:10px;max-width:320px;" />
-            <div class="table-wrap"><table class="table" id="vaultTable"><thead><tr><th>Name</th><th>Type</th><th>Customer</th><th>Claim No</th><th>Date</th><th>By</th><th>Action</th></tr></thead><tbody></tbody></table></div>
+            <h3>Vault Files</h3>
+            <div class="table-wrap">
+              <table class="table" id="vaultTable">
+                <thead><tr><th>Date</th><th>Title</th><th>Customer</th><th>File</th><th>Notes</th><th>Actions</th></tr></thead>
+                <tbody></tbody>
+              </table>
+            </div>
           </div>
         </section>
 
         <!-- 12. USERS & AUDIT TRAIL -->
         <section id="page-users" class="page">
-          <div class="card">
-            <div class="action-bar">
-              <h3>User Accounts</h3>
-              <button type="button" class="btn btn-primary" onclick="App.openUserModal()">+ Add User</button>
-            </div>
-            <div class="table-wrap"><table class="table" id="usersTable"><thead><tr><th>Name</th><th>Email</th><th>Role</th><th>Branch</th><th>Status</th><th>Last Login</th><th>Action</th></tr></thead><tbody></tbody></table></div>
-          </div>
-
-          <div class="card">
-            <div class="action-bar">
-              <h3>Audit Trail</h3>
-              <div class="btn-row">
-                <input type="search" id="auditSearch" placeholder="Filter audit log..." />
-                <button type="button" class="btn btn-outline" onclick="App.exportAuditExcel()">Export Excel</button>
-                <button type="button" class="btn btn-danger btn-sm" onclick="App.clearAudit()">Clear</button>
+          <div class="grid-2">
+            <div class="card">
+              <h3>Users</h3>
+              <div class="table-wrap">
+                <table class="table" id="usersTable">
+                  <thead><tr><th>Name</th><th>Email</th><th>Role</th><th>Branch</th><th>Status</th><th>Last Login</th></tr></thead>
+                  <tbody></tbody>
+                </table>
               </div>
             </div>
-            <div class="table-wrap"><table class="table" id="auditTable"><thead><tr><th>Date</th><th>User</th><th>Action</th><th>Detail</th></tr></thead><tbody></tbody></table></div>
+            <div class="card">
+              <h3>Audit Trail</h3>
+              <div class="table-wrap">
+                <table class="table" id="auditTable">
+                  <thead><tr><th>Time</th><th>User</th><th>Action</th><th>Details</th></tr></thead>
+                  <tbody></tbody>
+                </table>
+              </div>
+            </div>
           </div>
         </section>
 
         <!-- 13. SETTINGS -->
         <section id="page-settings" class="page">
           <div class="tabs">
-            <button type="button" class="tab-btn active" data-tab="set-company">Branding &amp; Letterhead</button>
-            <button type="button" class="tab-btn" data-tab="set-customers">Customers, Exclusions &amp; Branches</button>
-            <button type="button" class="tab-btn" data-tab="set-ai">AI &amp; Vetting Rules</button>
-            <button type="button" class="tab-btn" data-tab="set-tariff">Tariff Price List</button>
-            <button type="button" class="tab-btn" data-tab="set-data">Backup, Templates &amp; Cloud</button>
+            <button type="button" class="tab-btn active" data-tab="tab-company">Company &amp; Branding</button>
+            <button type="button" class="tab-btn" data-tab="tab-customers">Customers &amp; Exclusions</button>
+            <button type="button" class="tab-btn" data-tab="tab-tariff">Tariff &amp; Rules</button>
+            <button type="button" class="tab-btn" data-tab="tab-supabase">Supabase Cloud</button>
           </div>
 
-          <div id="set-company" class="tab-panel active card">
-            <h3>Company Profile, Logo &amp; Letterhead</h3>
-            <div class="grid-2" style="margin-bottom:16px;">
-              <div class="card soft-card">
-                <h4>Brand Logo &amp; Buffering Flicker</h4>
-                <input type="file" id="logoUploadInput" accept="image/png,image/jpeg,image/webp,image/svg+xml" />
-                <label class="checkbox-inline" style="margin-top:10px;">
+          <div id="tab-company" class="tab-panel active card">
+            <h3>Branding &amp; Buffer Settings</h3>
+            <div class="form-grid">
+              <div class="form-group">
+                <label for="logoUploadInput">Company Logo</label>
+                <input type="file" id="logoUploadInput" accept="image/*" />
+                <button type="button" class="btn btn-outline btn-sm" style="margin-top:6px;" onclick="App.clearBrandAsset('logo')">Remove Logo</button>
+              </div>
+              <div class="form-group">
+                <label for="letterheadUploadInput">Letterhead Image</label>
+                <input type="file" id="letterheadUploadInput" accept="image/*" />
+                <button type="button" class="btn btn-outline btn-sm" style="margin-top:6px;" onclick="App.clearBrandAsset('letterhead')">Remove Letterhead</button>
+              </div>
+              <div class="form-group span-2">
+                <label class="checkbox-inline">
                   <input type="checkbox" id="bufferFlickerToggle" checked />
-                  Enable logo buffering flicker during sync/vetting/export
+                  Enable Logo Buffering Flicker
                 </label>
-                <div class="btn-row" style="margin-top:10px;">
-                  <button type="button" class="btn btn-outline btn-sm" onclick="App.previewBuffer(1400)">Test Buffer Flicker</button>
-                  <button type="button" class="btn btn-danger btn-sm" onclick="App.clearBrandAsset('logo')">Remove Logo</button>
-                </div>
+                <button type="button" class="btn btn-outline btn-sm" onclick="App.previewBuffer()">Preview Buffer</button>
               </div>
-              <div class="card soft-card">
-                <h4>Company Letterhead Document (Image)</h4>
-                <input type="file" id="letterheadUploadInput" accept="image/png,image/jpeg,image/webp" />
-                <div id="letterheadPreviewWrap" class="helper-text">No letterhead uploaded yet.</div>
-                <div class="btn-row" style="margin-top:10px;">
-                  <button type="button" class="btn btn-danger btn-sm" onclick="App.clearBrandAsset('letterhead')">Remove Letterhead</button>
-                </div>
+              <div class="form-group span-2">
+                <div id="letterheadPreviewWrap" class="card">No letterhead uploaded yet.</div>
               </div>
             </div>
-
-            <form id="companyForm" class="form-grid">
-              <div class="form-group"><label>Company Name</label><input type="text" id="setCompName" required /></div>
-              <div class="form-group"><label>Tagline</label><input type="text" id="setCompTagline" /></div>
-              <div class="form-group"><label>Phone</label><input type="text" id="setCompPhone" /></div>
-              <div class="form-group"><label>Email</label><input type="email" id="setCompEmail" /></div>
-              <div class="form-group"><label>TIN</label><input type="text" id="setCompTIN" /></div>
-              <div class="form-group"><label>Currency</label><select id="setCurrency"><option>GHS</option><option>USD</option><option>EUR</option></select></div>
-              <div class="form-group"><label>Default Credit Period (Days)</label><input type="number" id="setDefaultCredit" value="30" /></div>
-              <div class="form-group"><label>Location</label><input type="text" id="setCompLocation" /></div>
-              <div class="form-group span-2"><label>Address</label><input type="text" id="setCompAddress" /></div>
-              <div class="form-group"><label>Bank Name</label><input type="text" id="setBankName" /></div>
-              <div class="form-group"><label>Account No</label><input type="text" id="setAccountNo" /></div>
-              <div class="form-group"><label>MoMo No</label><input type="text" id="setMomoNo" /></div>
-              <div class="form-group"><label>Receipt Footer</label><input type="text" id="setReceiptFooter" /></div>
-              <div class="span-2"><button type="submit" class="btn btn-primary">Save Company Settings</button></div>
-            </form>
-          </div>
-<button class="btn btn-primary" onclick="App.fixCategory()">Fix Category to Private Health Insurance</button>
-          <div id="set-customers" class="tab-panel card">
-            <div class="action-bar">
-              <h3>Customers &amp; Per-Customer Exclusion Files</h3>
-              <div class="btn-row">
-                <button type="button" class="btn btn-primary" onclick="App.openCustomerModal()">+ Add Customer</button> <button class="btn btn-outline" onclick="App.openEditCustomers()">Edit Categories</button>
-                <button type="button" class="btn btn-outline" onclick="App.openImportModal('customers')">Upload Customers Excel</button>
-              </div>
-            </div>
-            <div class="table-wrap"><table class="table" id="customersTable"><thead><tr><th>Name</th><th>Category</th><th>Credit</th><th>Exclusions</th><th>Exclusion File</th><th>Action</th></tr></thead><tbody></tbody></table></div>
-            <hr class="sep" />
-            <h3>Branches</h3>
-            <div class="btn-row" style="margin-bottom:10px;">
-              <input type="text" id="newBranchName" placeholder="New branch name" />
-              <button type="button" class="btn btn-secondary" onclick="App.addBranch()">Add Branch</button>
-            </div>
-            <div class="table-wrap"><table class="table" id="branchesTable"><thead><tr><th>Branch</th><th>Action</th></tr></thead><tbody></tbody></table></div>
           </div>
 
-          <div id="set-ai" class="tab-panel card">
-            <h3>AI Provider, Vetting Tolerances &amp; Global Exclusions</h3>
-            <form id="aiSettingsForm" class="form-grid">
-              <div class="form-group"><label>Provider</label><select id="aiProvider"><option value="offline">Built-in Offline Rule Engine</option><option value="openai">OpenAI</option><option value="claude">Claude</option><option value="gemini">Gemini</option></select></div>
-              <div class="form-group"><label>Model</label><input type="text" id="aiModel" value="gpt-4o-mini" /></div>
-              <div class="form-group"><label>Price Variance Tolerance (%)</label><input type="number" id="aiPriceTolerance" value="15" min="0" max="200" /></div>
-              <div class="form-group"><label>API Key (Optional)</label><input type="password" id="aiApiKey" placeholder="Stored locally in browser" /></div>
-              <div class="span-2"><button type="submit" class="btn btn-primary">Save AI &amp; Vetting Config</button></div>
-            </form>
-            <hr class="sep" />
-            <h4>Global Exclusions List (Fallback when customer has no file)</h4>
-            <div class="btn-row" style="margin-bottom:10px;">
-              <input type="text" id="newExclusionInput" placeholder="e.g. cosmetic surgery" />
-              <button type="button" class="btn btn-secondary" onclick="App.addExclusion()">Add Exclusion</button>
+          <div id="tab-customers" class="tab-panel card">
+            <h3>Customers &amp; Exclusion Rules</h3>
+            <div class="table-wrap">
+              <table class="table" id="settingsCustomersTable">
+                <thead><tr><th>Customer</th><th>Category</th><th>Credit Days</th><th>Exclusions File</th><th>Upload</th></tr></thead>
+                <tbody></tbody>
+              </table>
             </div>
-            <div id="exclusionsList" class="chip-list"></div>
           </div>
 
-          <div id="set-tariff" class="tab-panel card">
-            <div class="action-bar">
-              <h3>Tariff / Price List</h3>
-              <div class="btn-row">
-                <button type="button" class="btn btn-outline" onclick="App.openImportModal('tariff')">Upload Tariff Excel</button>
-                <button type="button" class="btn btn-outline" onclick="App.exportTariffExcel()">Export Tariff</button>
-              </div>
+          <div id="tab-tariff" class="tab-panel card">
+            <h3>Tariff Schedule</h3>
+            <div class="table-wrap">
+              <table class="table" id="settingsTariffTable">
+                <thead><tr><th>Item</th><th>Category</th><th>Price</th></tr></thead>
+                <tbody></tbody>
+              </table>
             </div>
-            <form id="tariffForm" class="form-grid" style="margin-bottom:12px;">
-              <div class="form-group"><label>Item Name</label><input type="text" id="tariffItem" required /></div>
-              <div class="form-group"><label>Price</label><input type="number" step="0.01" id="tariffPrice" required /></div>
-              <div class="form-group"><label>Category</label><input type="text" id="tariffCat" value="Drug" /></div>
-              <div class="form-group" style="align-self:end;"><button type="submit" class="btn btn-primary">Add Tariff Item</button></div>
-            </form>
-            <div class="table-wrap"><table class="table" id="tariffTable"><thead><tr><th>Item</th><th>Price</th><th>Category</th><th>Action</th></tr></thead><tbody></tbody></table></div>
           </div>
 
-          <div id="set-data" class="tab-panel card">
-            <h3>Blank Excel Import Templates</h3>
-            <div class="btn-row" style="margin-bottom:16px;">
-              <button type="button" class="btn btn-outline" onclick="App.downloadTemplate('claims')">Claims Template</button>
-              <button type="button" class="btn btn-outline" onclick="App.downloadTemplate('collections')">Collections Template</button>
-              <button type="button" class="btn btn-outline" onclick="App.downloadTemplate('customers')">Customers Template</button>
-              <button type="button" class="btn btn-outline" onclick="App.downloadTemplate('adjudication')">Adjudication Template</button>
-              <button type="button" class="btn btn-outline" onclick="App.downloadTemplate('tariff')">Tariff Template</button>
-            </div>
-            <hr class="sep" />
-            <h3>Backup &amp; Restore</h3>
-            <div class="btn-row" style="margin-bottom:16px;">
-              <button type="button" class="btn btn-primary" onclick="App.downloadBackup()">Download Full Backup JSON</button>
-              <label class="btn btn-outline">Restore Backup JSON <input type="file" id="restoreFile" accept=".json" hidden /></label>
-              <button type="button" class="btn btn-danger" onclick="App.clearAllData()">Clear All Data</button>
-            </div>
-            <hr class="sep" />
-            <h3>Supabase Auth &amp; Live Cloud Sync</h3>
-            <p id="sbStatusText" class="helper-text" style="margin-bottom:10px;">Status: Not connected (running offline via localStorage)</p>
-            <form id="supabaseForm" class="form-grid">
-              <div class="form-group"><label>Supabase Project URL</label><input type="text" id="sbUrl" placeholder="https://your-project.supabase.co" /></div>
-              <div class="form-group"><label>Supabase Anon Key</label><input type="password" id="sbKey" placeholder="Public anon key only" /></div>
-              <div class="form-group"><label>Team Email (Supabase Auth)</label><input type="email" id="sbEmail" placeholder="staff@derrahealth.com" /></div>
-              <div class="form-group"><label>Team Password</label><input type="password" id="sbPass" placeholder="Min. 6 characters" /></div>
+          <div id="tab-supabase" class="tab-panel card">
+            <h3>Supabase Auth &amp; Sync</h3>
+            <p id="sbStatusText" class="helper-text">Status: Not connected (offline localStorage)</p>
+            <div class="form-grid">
+              <div class="form-group"><label for="sbUrlInput">Project URL</label><input type="text" id="sbUrlInput" /></div>
+              <div class="form-group"><label for="sbKeyInput">Publishable / Anon Key</label><input type="text" id="sbKeyInput" /></div>
+              <div class="form-group"><label for="sbEmailInput">Auth Email</label><input type="email" id="sbEmailInput" /></div>
+              <div class="form-group"><label for="sbPasswordInput">Auth Password</label><input type="password" id="sbPasswordInput" /></div>
               <div class="span-2 btn-row">
-                <button type="submit" class="btn btn-secondary">Save &amp; Sign In</button>
-                <button type="button" class="btn btn-outline" id="sbSignUpBtn">Create Account (Sign Up)</button>
                 <button type="button" class="btn btn-primary" onclick="App.pullLiveTables()">Pull Live Tables</button>
-                <button type="button" class="btn btn-outline" onclick="App.pushAllLiveTables()">Push Local Rows to Tables</button>
-                <button type="button" class="btn btn-danger btn-sm" onclick="App.signOutSupabase()">Disconnect</button>
+                <button type="button" class="btn btn-secondary" onclick="App.pushAllLiveTables()">Push Local Rows</button>
+                <button type="button" class="btn btn-outline" onclick="App.signOutSupabase()">Disconnect</button>
               </div>
-            </form>
+            </div>
           </div>
         </section>
       </main>
     </div>
   </div>
 
-  <!-- MODAL -->
+  <!-- SHARED MODAL & TOAST -->
   <div id="modalOverlay" class="modal-overlay hidden">
-    <div class="modal-card wide">
+    <div class="modal-card">
       <div class="modal-header">
-        <h3 id="modalTitle">Modal</h3>
-        <button type="button" class="icon-btn" onclick="App.closeModal()">&times;</button>
+        <h3 id="modalTitle">Details</h3>
+        <button id="modalCloseBtn" type="button" class="icon-btn" aria-label="Close">&times;</button>
       </div>
       <div id="modalBody" class="modal-body"></div>
     </div>
   </div>
+  <div id="toast" class="toast hidden" role="status" aria-live="polite"></div>
 
-  <!-- TOASTS -->
-  <div id="toastContainer" class="toast-container"></div>
-<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-<script src="app.js"></script>
-  <script src="app.js"></script>
+  <script src="app.js" defer></script>
 </body>
 </html>
