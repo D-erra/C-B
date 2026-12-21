@@ -1196,7 +1196,7 @@ const totalAmtCols = [];
     $('dashStuckFollowups').innerHTML = CLAIM_STATUSES.map(st =>
       `<div class="mini-item"><span>${st}</span><strong>${claims.filter(c => c.status === st).length}</strong></div>`
     ).join('') + `<div class="mini-item"><span>Follow-ups</span><strong>${this.db.followups.length}</strong></div>`;
-    document.querySelector('#dashRecentClaimsTable tbody')?.innerHTML = claims.slice(0,6).map(c=>`<tr><td>${c.claimNo}</td><td>${c.customer}</td><td>${c.branch}</td><td>${c.month}</td><td>${this.fmt(c.amount)}</td><td><span class="pill ${this.statusPillClass(c.status)}">${c.status}</span></td></tr>`).join('');
+   (document.querySelector("#dashRecentClaimsTable tbody") || {}).innerHTML = claims.slice(0,6).map(c=>`<tr><td>${c.claimNo}</td><td>${c.customer}</td><td>${c.branch}</td><td>${c.month}</td><td>${this.fmt(c.amount)}</td><td><span class="pill ${this.statusPillClass(c.status)}">${c.status}</span></td></tr>`).join('');
     document.querySelector('#dashOverdueTable tbody').innerHTML = ov.slice(0,5).map(o=>`<tr><td>${o.cust.name}</td><td>${o.cust.category}</td><td>${this.fmt(o.balance)}</td><td>${o.daysOverdue}d</td><td><button class="btn btn-danger btn-sm" onclick="App.openDemandPreview('${o.cust.name.replace(/'/g,"\\'")}')">Notice</button></td></tr>`).join('');
     this.drawCharts(claims, cols);
   },
