@@ -1679,3 +1679,19 @@ const App = {
 };
 
 window.addEventListener('DOMContentLoaded', () => App.init());
+// Auto-refresh when user returns to app
+document.addEventListener('visibilitychange', async () => {
+  if (!document.hidden) {
+    console.log('App visible again - reloading from Supabase');
+    await app.loadFromCloud();
+    if (app.renderAll) app.renderAll();
+  }
+});
+
+// Also refresh every 30 seconds if app is open
+setInterval(async () => {
+  if (!document.hidden) {
+    await app.loadFromCloud();
+    if (app.renderAll) app.renderAll();
+  }
+}, 30000);
