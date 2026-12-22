@@ -21,9 +21,9 @@ const SB_TABLES = {
   customers: 'id name category contact phone email address credit_days:creditDays:n credit_limit:creditLimit:n status',
   claims: 'id claim_no:claimNo customer category branch month year:year:n amount:amount:n qty:qty:n claim_type:type diagnosis items date_submitted:date status errors:errors:j history:history:j',
   collections: 'id receipt_no:receiptNo customer branch month year:year:n amount:amount:n method reference:ref date_received:date received_by:receivedBy notes allocations:allocations:j balance_after:balanceAfter:n',
-  adjustments: 'id customer adj_type:type adj_date:date amount:amount:n reason reference:ref approved_by:approvedBy notes month year:year:n'
+   adjustments: 'id customer adj_type:type adj_date:date amount:amount:n reason reference:ref approved_by:approvedBy notes month year:year:n',
+  users: 'id name email password role branch branches:branches:j status lastLogin:lastLogin'
 };
-
 const SVG_ICONS = {
   dashboard: '<svg class="ico-svg" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="7" height="9" rx="1"/><rect x="14" y="3" width="7" height="5" rx="1"/><rect x="14" y="12" width="7" height="9" rx="1"/><rect x="3" y="16" width="7" height="5" rx="1"/></svg>',
   claims: '<svg class="ico-svg" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6M8 13h8M8 17h6"/></svg>',
@@ -1483,8 +1483,8 @@ const totalAmtCols = [];
 
   renderDashboard() {
     const yr = $('dashYear')?.value || '2026', mo = $('dashMonth')?.value || 'ALL', br = $('dashBranch')?.value || 'ALL', cat = $('dashCategory')?.value || 'ALL', q = ($('dashSearch')?.value || '').toLowerCase();
-    const claims = this.db.claims.filter(c => String(c.year)===yr && (mo==='ALL'||c.month===mo) && (br==='ALL'||c.branch===br) && (cat==='ALL'||c.category===cat) && (!q||c.customer.toLowerCase().includes(q)));
-    const cols = this.db.collections.filter(c => String(c.year)===yr && (mo==='ALL'||c.month===mo) && (br==='ALL'||c.branch===br) && (!q||c.customer.toLowerCase().includes(q)));
+    const claims = this.visibleRows(this.db.claims).filter(c => String(c.year)===yr && (mo==='ALL'||c.month===mo) && (br==='ALL'||c.branch===br) && (cat==='ALL'||c.category===cat) && (!q||c.customer.toLowerCase().includes(q)));
+    const cols = this.visibleRows(this.db.collections).filter(c => String(c.year)===yr && (mo==='ALL'||c.month===mo) && (br==='ALL'||c.branch===br) && (!q||c.customer.toLowerCase().includes(q)));
     const totCl = claims.reduce((s,c)=>s+Number(c.amount||0),0), totCo = cols.reduce((s,c)=>s+Number(c.amount||0),0);
     const cn = this.db.adjustments.filter(a=>a.type==='Credit Note').reduce((s,a)=>s+Number(a.amount||0),0);
     const wo = this.db.adjustments.filter(a=>a.type==='Write-off').reduce((s,a)=>s+Number(a.amount||0),0);
@@ -1548,7 +1548,7 @@ const totalAmtCols = [];
 
   renderClaims() {
     const yr = $('claimsYear')?.value || '2026', mo = $('claimsMonth')?.value || 'ALL', br = $('claimsBranch')?.value || 'ALL', cat = $('claimsCategory')?.value || 'ALL', st = $('claimsStatus')?.value || 'ALL', q = ($('claimsSearch')?.value || '').toLowerCase();
-    const filtered = this.db.claims.filter(c => String(c.year)===yr && (mo==='ALL'||c.month===mo) && (br==='ALL'||c.branch===br) && (cat==='ALL'||c.category===cat) && (st==='ALL'||c.status===st) && (!q||c.customer.toLowerCase().includes(q)||c.claimNo.toLowerCase().includes(q)));
+    const filtered = this.visibleRows(this.db.claims).filter(c => String(c.year)===yr && (mo==='ALL'||c.month===mo) && (br==='ALL'||c.branch===br) && (cat==='ALL'||c.category===cat) && (st==='ALL'||c.status===st) && (!q||c.customer.toLowerCase().includes(q)||c.claimNo.toLowerCase().includes(q)));
     const h1 = `<tr><th>Branches</th>` + this.db.branches.map(b=>`<th colspan="2" style="text-align:center">${b}</th>`).join('') + `<th colspan="2">TOTAL</th></tr>`;
     const h2 = `<tr><th>COMPANIES</th>` + this.db.branches.map(()=>`<th>SUM</th><th>QTY</th>`).join('') + `<th>SUM</th><th>QTY</th></tr>`;
     let body = '';
@@ -1670,7 +1670,7 @@ const totalAmtCols = [];
 
   soaRows() {
     const name = $('soaCustomer')?.value;
-    const claims = this.db.claims.filter((c) => c.customer === name);
+    const claims = this.visibleRows(this.db.claims).filter((c) => c.customer === name);
     const pays = this.db.collections.filter((c) => c.customer === name);
     const rows = [];
     claims.forEach((c) => rows.push({ d: c.date || '2026-01-01', desc: 'Claims submitted for period', dr: Number(c.amount), cr: 0 }));
@@ -1828,7 +1828,7 @@ openAdjustmentModal(customerId) {
   },
   renderCollections() {
     const q = ($('colSearch')?.value || '').toLowerCase(), br = $('colFilterBranch')?.value || 'ALL', mo = $('colFilterMonth')?.value || 'ALL';
-    const rows = this.db.collections.filter(r => (br==='ALL'||r.branch===br) && (mo==='ALL'||r.month===mo) && (!q||r.customer.toLowerCase().includes(q)||r.receiptNo.toLowerCase().includes(q)));
+    const rows = this.visibleRows(this.db.collections).filter(r => (br==='ALL'||r.branch===br) && (mo==='ALL'||r.month===mo) && (!q||r.customer.toLowerCase().includes(q)||r.receiptNo.toLowerCase().includes(q)));
     document.querySelector('#collectionsTable tbody').innerHTML = rows.map(r=>`<tr><td>${r.date}</td><td>${r.receiptNo}</td><td>${r.customer}</td><td>${r.branch}</td><td class="num"><strong>${this.fmt(r.amount)}</strong></td><td>${r.method}</td><td>FIFO</td><td class="num">${this.fmt(r.balanceAfter)}</td><td><button class="btn btn-outline btn-sm" onclick="App.showReceipt('${r.id}')">Receipt</button></td></tr>`).join('');
   },
   showReceipt(id) {
@@ -1911,8 +1911,42 @@ openAdjustmentModal(customerId) {
     });
     document.querySelector('#vaultTable tbody').innerHTML = rows.join('');
   },
-  renderUsers() { const q = ($('auditSearch')?.value || '').toLowerCase(); document.querySelector('#usersTable tbody').innerHTML = this.db.users.map(u=>`<tr><td>${u.name}</td><td>${u.email}</td><td>${u.role}</td><td>${u.branch}</td><td>${u.status}</td><td>${u.lastLogin||'-'}</td></tr>`).join(''); document.querySelector('#auditTable tbody').innerHTML = this.db.audit.filter(a=>!q||a.action.toLowerCase().includes(q)||a.detail.toLowerCase().includes(q)).slice(0,50).map(a=>`<tr><td>${a.date}</td><td>${a.user}</td><td>${a.action}</td><td>${a.detail}</td></tr>`).join(''); },
-  openUserModal() { this.openModal('Add User', `<form id="uForm" class="form-grid"><div class="form-group"><label>Name</label><input id="uN" required /></div><div class="form-group"><label>Email</label><input type="email" id="uE" required /></div><div class="form-group"><label>Password</label><input type="password" id="uP" required /></div><div class="form-group"><label>Role</label><select id="uR"><option>Admin</option><option>Manager</option><option>Officer</option></select></div><div class="span-2"><button type="submit" class="btn btn-primary">Save User</button></div></form>`); $('uForm')?.addEventListener('submit', (e) => { e.preventDefault(); this.db.users.push({ id: this.uid('u'), name: $('uN').value.trim(), email: $('uE').value.trim(), password: $('uP').value, role: $('uR').value, branch: this.db.branches[0]||'ASHAIMAN', status: 'Active', lastLogin: '' }); this.saveDB(); this.closeModal(); this.renderUsers(); }); },
+    renderUsers() {
+    const q = ($('auditSearch')?.value || '').toLowerCase();
+    const isAdmin = this.user?.role === 'Admin';
+    document.querySelector('#usersTable tbody').innerHTML = this.db.users.map(u => {
+      const br = (Array.isArray(u.branches) && u.branches.length ? u.branches : [u.branch || 'ASHAIMAN']).join(', ');
+      const btns = isAdmin ? `<button class="btn btn-sm" onclick="App.openUserModal('${u.id}')">Edit</button> <button class="btn btn-sm btn-danger" onclick="App.deleteUser('${u.id}')">Delete</button>` : '-';
+      return `<tr><td>${u.name}</td><td>${u.email}</td><td>${u.role}</td><td>${br}</td><td>${u.status}</td><td>${u.lastLogin||'-'}</td><td>${btns}</td></tr>`;
+    }).join('');
+    document.querySelector('#auditTable tbody').innerHTML = this.db.audit.filter(a=>!q||a.action.toLowerCase().includes(q)||a.detail.toLowerCase().includes(q)).slice(0,50).map(a=>`<tr><td>${a.date}</td><td>${a.user}</td><td>${a.action}</td><td>${a.detail}</td></tr>`).join('');
+    const addBtn = document.querySelector('[onclick="App.openUserModal()"]');
+    if (addBtn) addBtn.style.display = isAdmin ? '' : 'none';
+  },
+  allowedBranches() {
+    const u = this.user || {};
+    if (['Admin','Receivables'].includes(u.role)) return (this.db.branches || []).slice();
+    if (Array.isArray(u.branches) && u.branches.length) return u.branches;
+    if (u.branch) return [u.branch];
+    return (this.db.branches || []).slice();
+  },
+  canSeeBranch(b) { return this.allowedBranches().includes(b); },
+  visibleRows(rows) {
+    if (['Admin','Receivables'].includes(this.user?.role)) return rows;
+    const allowed = this.allowedBranches();
+    return (rows || []).filter(r => allowed.includes(r.branch));
+  },
+  canEdit() { return ['Admin','Receivables','Branch Manager','Staff'].includes(this.user?.role); },
+  openUserModal(editId) {
+    if (this.user?.role !== 'Admin') return this.toast('Only Admin can manage users.', true);
+    const existing = editId ? this.db.users.find(x => x.id === editId) : null;
+    const selBranches = existing ? (existing.branches?.length ? existing.branches : [existing.branch || 'ASHAIMAN']) : this.db.branches.slice();
+    const checks = this.db.branches.map(b => `<label style="display:inline-flex;gap:6px;margin:4px 10px 4px 0"><input type="checkbox" class="u-branch" value="${b}" ${selBranches.includes(b) ? 'checked' : ''}> ${b}</label>`).join('');
+    this.openModal(existing ? 'Edit User' : 'Add User', `<form id="uForm" class="form-grid"><div class="form-group"><label>Name</label><input id="uN" required value="${existing?.name || ''}" /></div><div class="form-group"><label>Email</label><input type="email" id="uE" required value="${existing?.email || ''}" /></div><div class="form-group"><label>Password</label><input type="password" id="uP" required value="${existing?.password || ''}" /></div><div class="form-group"><label>Role</label><select id="uR"><option ${existing?.role==='Admin'?'selected':''}>Admin</option><option ${existing?.role==='Receivables'?'selected':''}>Receivables</option><option ${existing?.role==='Branch Manager'?'selected':''}>Branch Manager</option><option ${existing?.role==='Staff'?'selected':''}>Staff</option><option ${existing?.role==='Viewer'?'selected':''}>Viewer</option></select></div><div class="form-group"><label>Status</label><select id="uS"><option ${existing?.status!=='Suspended'?'selected':''}>Active</option><option ${existing?.status==='Suspended'?'selected':''}>Suspended</option></select></div><div class="form-group span-2"><label>Branches — tick as many as needed (Receivables / Admin = all)</label><div style="margin-top:6px">${checks}</div></div><div class="span-2"><button type="submit" class="btn btn-primary">Save User</button></div></form>`);
+    $('uR')?.addEventListener('change', (e) => { if (['Receivables','Admin'].includes(e.target.value)) document.querySelectorAll('.u-branch').forEach(c => c.checked = true); });
+    $('uForm')?.addEventListener('submit', (e) => { e.preventDefault(); const branches = Array.from(document.querySelectorAll('.u-branch:checked')).map(c => c.value); const role = $('uR').value; if (['Receivables','Admin'].includes(role)) { branches.length = 0; this.db.branches.forEach(b => branches.push(b)); } if (!branches.length) return this.toast('Tick at least 1 branch.', true); const data = { name: $('uN').value.trim(), email: $('uE').value.trim(), password: $('uP').value, role, branch: branches[0], branches, status: $('uS').value, lastLogin: existing?.lastLogin || '' }; if (existing) Object.assign(existing, data); else this.db.users.push({ id: this.uid('u'), ...data }); this.saveDB(); this.closeModal(); this.renderUsers(); this.toast(existing ? 'User updated.' : 'User created.'); });
+  },
+  deleteUser(id) { if (this.user?.role !== 'Admin') return; if (!confirm('Delete this user?')) return; this.db.users = this.db.users.filter(u => u.id !== id); this.saveDB(); this.renderUsers(); },
   clearAudit() { if (!confirm('Clear audit log?')) return; this.db.audit = []; this.saveDB(); this.renderUsers(); },
 
   openModal(title, html) { if ($('modalTitle')) $('modalTitle').textContent = title; if ($('modalBody')) $('modalBody').innerHTML = html; $('modalOverlay')?.classList.remove('hidden'); },
