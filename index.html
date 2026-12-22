@@ -59,6 +59,19 @@
           <button type="submit" class="btn btn-primary full-width">Sign In to Claims Book</button>
         </div>
       </form>
+      <p style="text-align:center;margin-top:12px;">
+  <a href="#" id="showSignupLink">Don't have an account? Sign Up</a>
+</p>
+
+<form id="signupForm" class="hidden" style="margin-top:12px;">
+  <div class="form-group"><label>Full Name</label><input id="signupName" required /></div>
+  <div class="form-group"><label>Email</label><input type="email" id="signupEmail" required /></div>
+  <div class="form-group"><label>Password</label><input type="password" id="signupPassword" required /></div>
+  <button type="submit" class="btn btn-primary" style="width:100%;">Create Account</button>
+  <p style="text-align:center;margin-top:12px;">
+    <a href="#" id="showLoginLink">Already have an account? Sign In</a>
+  </p>
+</form>
       <p class="helper-text center-text">
         Default Admin: <strong>admin@derra.com</strong> / <strong>admin123</strong>
       </p>
