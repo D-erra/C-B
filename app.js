@@ -668,6 +668,33 @@ const App = {
   },
   /* EVENTS & NAVIGATION */
   bindEvents() {
+        $('showSignupLink')?.addEventListener('click', (e) => {
+      e.preventDefault();
+      $('loginForm')?.classList.add('hidden');
+      $('signupForm')?.classList.remove('hidden');
+      $('showSignupLink')?.parentElement?.classList.add('hidden');
+    });
+    $('showLoginLink')?.addEventListener('click', (e) => {
+      e.preventDefault();
+      $('signupForm')?.classList.add('hidden');
+      $('loginForm')?.classList.remove('hidden');
+      $('showSignupLink')?.parentElement?.classList.remove('hidden');
+    });
+    $('signupForm')?.addEventListener('submit', (e) => {
+      e.preventDefault();
+      const name = ($('signupName')?.value || '').trim();
+      const email = ($('signupEmail')?.value || '').trim().toLowerCase();
+      const password = $('signupPassword')?.value || '';
+      if (!name || !email || password.length < 6) return this.toast('Enter name, email and password (6+ chars).', true);
+      if ((this.db.users || []).some(x => String(x.email || '').toLowerCase() === email)) return this.toast('That email already has an account. Sign in instead.', true);
+      const u = { id: this.uid('u'), name, email, password, role: 'Officer', branch: this.db.branches[0] || 'ASHAIMAN', status: 'Active', lastLogin: '' };
+      this.db.users.push(u);
+      this.saveDB();
+      this.user = u;
+      sessionStorage.setItem('derra_session_user', JSON.stringify(u));
+      this.log('Signup', `${email} signed up`);
+      this.enterApp();
+    });
     $('loginForm')?.addEventListener('submit', (e) => {
       e.preventDefault();
       e.stopPropagation();
@@ -1697,18 +1724,51 @@ const totalAmtCols = [];
     });
     return rows;
   },
-  renderSOA() {
+    renderSOA() {
     if (!$('soaCustomer')?.value) return;
     this.flash();
     const money = (v) => (v ? this.fmt(v) : '-');
-    const body = this.soaRows().map((r) => {
+    const rows = this.soaRows();
+    const custName = $('soaCustomer')?.value || '';
+    const company = this.db.company || {};
+    const logo = company.logo ? `<img src="${company.logo}" alt="Logo" style="height:60px;max-width:160px;object-fit:contain;" />` : '';
+    const outstanding = rows.length ? rows[rows.length - 1].bal : 0;
+    const officer = this.user?.name || '';
+
+    const body = rows.map((r) => {
       const dr = money(r.dr);
       const cr = money(r.cr);
       const bal = this.fmt(r.bal);
       return `<tr><td>${r.d}</td><td>${r.desc}</td><td class="num">${dr}</td><td class="num">${cr}</td><td class="num"><strong>${bal}</strong></td></tr>`;
     }).join('');
     const head = '<thead><tr><th>Date</th><th>Description</th><th class="num">Debit</th><th class="num">Credit</th><th class="num">Balance</th></tr></thead>';
-    $('soaOutput').innerHTML = `<div class="table-wrap"><table class="table">${head}<tbody>${body}</tbody></table></div>`;
+
+    $('soaOutput').innerHTML = `
+      <div style="text-align:center;margin-bottom:12px;">
+        ${logo}
+        <h2 style="margin:6px 0 2px;">${this.escapeHtml(company.name || 'DERRA')}</h2>
+        ${company.tagline ? `<div style="color:#555;">${this.escapeHtml(company.tagline)}</div>` : ''}
+        ${company.phone ? `<div style="color:#555;">${this.escapeHtml(company.phone)}</div>` : ''}
+        <h3 style="margin:14px 0 0;text-decoration:underline;">STATEMENT OF ACCOUNT</h3>
+      </div>
+      <div style="display:flex;justify-content:space-between;margin-bottom:12px;">
+        <div><strong>Customer:</strong> ${this.escapeHtml(custName)}</div>
+        <div><strong>Date Generated:</strong> ${this.today()}</div>
+      </div>
+      <div class="table-wrap"><table class="table">${head}<tbody>${body}</tbody></table></div>
+      <div style="text-align:right;margin:14px 0;font-size:16px;">
+        <strong>Outstanding Balance: ${this.fmt(outstanding)}</strong>
+      </div>
+      <table class="table" style="margin-top:30px;">
+        <thead><tr><th>Name of Officer</th><th>Signature</th><th>Date</th></tr></thead>
+        <tbody><tr>
+          <td style="height:50px;">${this.escapeHtml(officer)}</td>
+          <td></td>
+          <td>${this.today()}</td>
+        </tr></tbody>
+      </table>
+      <p style="margin-top:20px;">Prepared by: ______________________ &nbsp;&nbsp; For: ${this.escapeHtml(company.name || 'DERRA')}</p>
+    `;
   },
   renderAgeing() { $('ageingTable').innerHTML = `<thead><tr><th>Customer</th><th>Days Overdue</th><th class="num">Balance</th></tr></thead><tbody>${this.getOverdueCustomers().map(o=>`<tr><td>${o.cust.name}</td><td>${o.daysOverdue}d</td><td class="num">${this.fmt(o.balance)}</td></tr>`).join('')}</tbody>`; },
   renderOverview() { $('overviewTable').innerHTML = `<thead><tr><th>Month</th><th class="num">Claims</th><th class="num">Collections</th></tr></thead><tbody>${MONTHS.map(m=>`<tr><td>${m}</td><td class="num">${this.fmt(this.db.claims.filter(c=>c.month===m).reduce((s,c)=>s+Number(c.amount),0))}</td><td class="num">${this.fmt(this.db.collections.filter(c=>c.month===m).reduce((s,c)=>s+Number(c.amount),0))}</td></tr>`).join('')}</tbody>`; },
