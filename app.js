@@ -1668,13 +1668,27 @@ const totalAmtCols = [];
     if ($('receivablesTable')) $('receivablesTable').innerHTML = head + `<tbody>${body}</tbody>`;
   },
 
-  soaRows() {
+    soaRows() {
     const name = $('soaCustomer')?.value;
     const claims = this.visibleRows(this.db.claims).filter((c) => c.customer === name);
-    const pays = this.db.collections.filter((c) => c.customer === name);
+    const pays = this.visibleRows(this.db.collections).filter((c) => c.customer === name);
     const rows = [];
-    claims.forEach((c) => rows.push({ d: c.date || '2026-01-01', desc: 'Claims submitted for period', dr: Number(c.amount), cr: 0 }));
-    pays.forEach((c) => rows.push({ d: c.date || '2026-01-01', desc: 'Payment received for period', dr: 0, cr: Number(c.amount) }));
+    // Date = 1st of the month the claim/payment is FOR, not today
+    const monthToNum = (m) => {
+      const months = ['JAN','FEB','MAR','APR','MAY','JUN','JUL','AUG','SEP','OCT','NOV','DEC'];
+      const idx = months.indexOf(String(m || '').toUpperCase().slice(0,3));
+      return String(idx >= 0 ? idx + 1 : 1).padStart(2, '0');
+    };
+    claims.forEach((c) => rows.push({
+      d: `${c.year || 2026}-${monthToNum(c.month)}-01`,
+      desc: `Claims Submitted for ${c.month} ${c.year}`,
+      dr: Number(c.amount), cr: 0
+    }));
+    pays.forEach((c) => rows.push({
+      d: c.date || `${c.year || 2026}-${monthToNum(c.month)}-01`,
+      desc: `Payment Received for ${c.month} ${c.year}`,
+      dr: 0, cr: Number(c.amount)
+    }));
     rows.sort((a, b) => a.d.localeCompare(b.d));
     let bal = 0;
     rows.forEach((r) => {
