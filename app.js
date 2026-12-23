@@ -1,5 +1,7 @@
 /* Derra® Claims Book - app.js - FULL FILE */
 const STORAGE_KEY = 'derra_claims_book_v1';
+const SB_URL = 'https://njhyysgrahckvnvnkbtc.supabase.co';
+const SB_KEY = 'sb_publishable_YyDFnoXZun2EsrZ0iA0QkQ_ZALUmaM2';
 const MONTHS = ['JAN','FEB','MAR','APR','MAY','JUN','JUL','AUG','SEP','OCT','NOV','DEC'];
 const CATEGORIES = ['NHIS','Private Insurance','Corporate','Cash'];
 const CLAIM_STATUSES = ['Submitted','Vetted','Adjudicated','Queried','Paid','Rejected'];
@@ -446,10 +448,10 @@ const App = {
   },
 
   /* SUPABASE AUTH & SYNC */
-  sbReady() {
-    const sb = this.db.supabase || {};
-    return Boolean(sb.url && sb.key && sb.accessToken);
+    sbReady() {
+    return Boolean(SB_URL && SB_KEY);
   },
+   
   updateSupabaseStatus(problem = '') {
     const el = $('sbStatusText');
     if (!el) return;
@@ -628,24 +630,11 @@ const App = {
       if (this.hasUnsynced()) this.runSync();
     }, 1500);
   },
-  async ensureConnected() {
+    async ensureConnected() {
     if (this.sbReady()) return true;
-    const url = ($('sbUrl')?.value || '').trim();
-    const key = ($('sbKey')?.value || '').trim();
-    const email = ($('sbEmail')?.value || '').trim();
-    const pass = $('sbPass')?.value || '';
-    if (!url || !key || !email || !pass) {
-      this.toast('Enter URL, Key, Email and Password in Settings > Supabase Cloud.', true);
-      return false;
-    }
-    try {
-      await this.signInSupabase(url, key, email, pass);
-      return true;
-    } catch (err) {
-      this.toast('Supabase sign-in failed: ' + err.message, true);
-      return false;
-    }
+    return false;
   },
+    
   async syncAndShow(force) {
     const connected = await this.ensureConnected();
     if (!connected) return;
@@ -709,10 +698,12 @@ const App = {
       }
       if (errEl) errEl.classList.add('hidden');
       u.lastLogin = new Date().toLocaleString();
-      this.user = u;
+            this.user = u;
       this.saveDB();
       sessionStorage.setItem('derra_session_user', JSON.stringify(u));
       this.log('Login', `${u.email} logged in`);
+      // Auto-pull latest data from Supabase on every login
+      try { await this.runSync({ pull: true }); } catch(e) { console.log('Auto-sync failed', e); }
       this.enterApp();
     });
 
