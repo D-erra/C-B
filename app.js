@@ -974,9 +974,8 @@ const App = {
     document.querySelectorAll('table tbody tr').forEach(tr => {
       if (tr.dataset.adjBtns) return;
       tr.dataset.adjBtns = '1';
-      const cell = tr.lastElementChild;
-      if (!cell) return;
-      cell.innerHTML = '';
+      const cell = document.createElement('td');
+      tr.appendChild(cell);
       const mk = (label, fn) => {
         const b = document.createElement('button');
         b.textContent = label;
@@ -988,24 +987,24 @@ const App = {
       mk('Edit', t => this.editAdj(t));
       mk('Delete', t => this.deleteAdj(t));
     });
-      const host = $('page-adjudications') || document.querySelector('table')?.parentElement;
-    if (host && !$('clearAdjBtn')) {
+    const host = $('adjUploadBtn')?.parentElement || $('adjTable')?.parentElement;
+    if (host && !$('clearAdjBtn2')) {
       const b = document.createElement('button');
-      b.id = 'clearAdjBtn';
+      b.id = 'clearAdjBtn2';
       b.textContent = 'Clear by Month / Insurer';
       b.className = 'btn btn-warning';
       b.style.cssText = 'margin:10px 6px 10px 0;';
       b.onclick = () => this.clearAdjByMonthInsurer();
-      host.insertBefore(b, host.firstChild);
+      host.appendChild(b);
     }
-    if (host && !$('clearAdjTableBtn')) {
+    if (host && !$('clearAdjTableBtn2')) {
       const b = document.createElement('button');
-      b.id = 'clearAdjTableBtn';
+      b.id = 'clearAdjTableBtn2';
       b.textContent = 'Clear Table';
       b.className = 'btn btn-danger';
       b.style.cssText = 'margin:10px 0;';
       b.onclick = () => this.clearAdjTable();
-      const ref = $('clearAdjBtn');
+      const ref = $('clearAdjBtn2');
       if (ref) ref.after(b); else host.insertBefore(b, host.firstChild);
     }  
   },
