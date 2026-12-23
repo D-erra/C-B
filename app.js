@@ -862,8 +862,48 @@ const App = {
       inp.parentElement?.appendChild(hint);
     }
   },
+  ensureAiSettings() {
+    if ($('aiSettingsForm') || $('aiApiKey')) return;
+    const host = $('page-settings');
+    if (!host) return;
+    const box = document.createElement('div');
+    box.className = 'card';
+    box.style.cssText = 'margin:12px 0;padding:14px;';
+    box.innerHTML = `
+      <h3 style="margin:0 0 10px;">AI Settings</h3>
+      <form id="aiSettingsForm">
+        <div class="form-grid">
+          <div class="form-group"><label>Provider</label>
+            <select id="aiProvider"><option value="gemini">Gemini</option><option value="offline">Offline</option></select></div>
+          <div class="form-group"><label>Model</label>
+            <input id="aiModel" placeholder="gemini-2.5-flash" /></div>
+          <div class="form-group"><label>Gemini API Key</label>
+            <input id="aiApiKey" type="password" placeholder="Paste Gemini API key" autocomplete="off" /></div>
+          <div class="form-group"><label>Price Tolerance %</label>
+            <input id="aiPriceTolerance" type="number" value="15" /></div>
+        </div>
+        <button type="submit" class="btn btn-primary" style="margin-top:10px;">Save AI Settings</button>
+      </form>`;
+    host.insertBefore(box, host.firstChild);
+    $('aiProvider').value = this.db.ai?.provider || 'gemini';
+    $('aiModel').value = this.db.ai?.model || 'gemini-2.5-flash';
+    $('aiApiKey').value = this.db.ai?.apiKey || '';
+    $('aiPriceTolerance').value = this.db.ai?.priceTolerancePct ?? 15;
+    $('aiSettingsForm').addEventListener('submit', (e) => {
+      e.preventDefault();
+      this.db.ai = {
+        provider: $('aiProvider').value,
+        model: $('aiModel').value.trim() || 'gemini-2.5-flash',
+        apiKey: $('aiApiKey').value.trim(),
+        priceTolerancePct: Number($('aiPriceTolerance').value || 15)
+      };
+      this.saveDB();
+      alert(this.db.ai.apiKey ? 'AI settings saved. Key is stored.' : 'Saved, but API key is empty.');
+    });
+  },
 
    ensureMissingButtons() {
+         this.ensureAiSettings();
     if (!$('addCustomerBtn')) {
       const tbl = $('customersTable');
       if (tbl) {
