@@ -684,7 +684,7 @@ const App = {
       this.log('Signup', `${email} signed up`);
       this.enterApp();
     });
-    $('loginForm')?.addEventListener('submit', (e) => {
+    $('loginForm')?.addEventListener('submit', async (e) => {
       e.preventDefault();
       e.stopPropagation();
       this.flash();
