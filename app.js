@@ -1241,7 +1241,7 @@ Rows: ${JSON.stringify(sample)}` }] }],
           const got = ai.find(x => x.i === i) || {};
           let category = forced !== 'Other' ? forced : (got.category || 'Other');
           let fold = 'internal', response = 'Take action';
-          if (category === 'Pricing') { fold = 'external'; response = 'No current agreed tariff'; }
+          if (category === 'Pricing') { fold = 'external'; response = a.reason; }
           else if (category === 'Mismatch' && got.diagnosis && Number(got.confidence || 0) >= 0.7) {
             fold = 'external'; response = String(got.diagnosis).trim().replace(/\.$/, '');
           } else if (category === 'Mismatch') category = 'Mismatch - confirm diagnosis';
@@ -1280,7 +1280,8 @@ Rows: ${JSON.stringify(sample)}` }] }],
     const all = this.db.adjudications || [];
     const ext = all.filter(a => a.fold === 'external' || (!a.fold && a.response && a.response !== 'Take action'));
     const int = all.filter(a => !ext.includes(a));
-    extBody.innerHTML = ext.map(a => `<tr><td>${a.date || ''}</td><td>${this.escapeHtml(a.claimNo || '')}</td><td>${this.escapeHtml(a.customer || '')}</td><td>${this.escapeHtml(a.item || '')}</td><td>${this.escapeHtml(a.reason || '')}</td><td>${this.escapeHtml(a.response || '')}</td><td class="num">${this.fmt(a.amountRejected)}</td><td class="num">${this.fmt(a.amountReclaimed)}</td><td>${a.status || ''}</td><td>-</td></tr>`).join('');
+    document.querySelectorAll('#adjTable thead th').forEach(th => { if (th.textContent.trim() === 'Status') th.remove(); });
+    extBody.innerHTML = ext.map(a => `<tr><td>${a.date || ''}</td><td>${this.escapeHtml(a.claimNo || '')}</td><td>${this.escapeHtml(a.customer || '')}</td><td>${this.escapeHtml(a.item || '')}</td><td>${this.escapeHtml(a.reason || '')}</td><td>${this.escapeHtml(a.reason || '')}</td><td class="num">${this.fmt(a.amountRejected)}</td><td class="num">${this.fmt(a.amountReclaimed)}</td></tr>`).join('');
     const intBody = document.querySelector('#adjInternalTable tbody');
     if (intBody) intBody.innerHTML = int.map(a => `<tr><td>${a.date || ''}</td><td>${this.escapeHtml(a.claimNo || '')}</td><td>${this.escapeHtml(a.customer || '')}</td><td>${this.escapeHtml(a.item || '')}</td><td>${this.escapeHtml(a.reason || '')}</td><td>${this.escapeHtml(a.category || 'Other')}</td><td>Take action</td><td class="num">${this.fmt(a.amountRejected)}</td><td>${a.status || 'Take Action'}</td></tr>`).join('');
   },
@@ -1290,27 +1291,67 @@ Rows: ${JSON.stringify(sample)}` }] }],
       ? (a.fold === 'external' || (!a.fold && a.response && a.response !== 'Take action'))
       : !(a.fold === 'external' || (!a.fold && a.response && a.response !== 'Take action')))
       .map(a => ({ Date: a.date, 'Claim No': a.claimNo, Customer: a.customer, Item: a.item, Reason: a.reason,
-        Category: a.category || '', Response: fold === 'external' ? a.response : 'Take action',
-        'Amount Rejected': a.amountRejected, 'Amount Reclaimed': a.amountReclaimed, Status: a.status }));
+        Category: a.category || '', Response: fold === 'external' ? a.reason : 'Take action',
+        'Amount Rejected': a.amountRejected, ''Amount Reclaimed': a.amountReclaimed, ...(fold === 'external' ? {} : { Status: a.status }) }));
+  },
+
+    adjPickExport() {
+    const c = prompt('Export which category?\n1 = External\n2 = Internal');
+    if (!c) return null;
+    const fold = c.trim() === '2' ? 'internal' : 'external';
+    const raw = (this.db.adjudications || []).filter(a => fold === 'external'
+      ? (a.fold === 'external' || (!a.fold && a.response && a.response !== 'Take action'))
+      : !(a.fold === 'external' || (!a.fold && a.response && a.response !== 'Take action')));
+    const months = [...new Set(raw.map(a => {
+      const d = new Date(a.date);
+      return isNaN(d) ? '' : d.toLocaleString('en-GB', { month: 'long', year: 'numeric' });
+    }).filter(Boolean))];
+    const period0 = months.length > 1 ? months[0] + ' to ' + months[months.length - 1] : (months[0] || '');
+    const customer = prompt('Customer name', raw[0]?.customer || 'NCHS');
+    if (!customer) return null;
+    const insurer = prompt('Insurer name', raw[0]?.insurer || '');
+    if (!insurer) return null;
+    const period = prompt('Period', period0);
+    if (!period) return null;
+    return { fold, header: `${customer} - Response to Adjudication for ${insurer} for ${period}` };
   },
 
   exportAdjExcel() {
+    const pick = this.adjPickExport();
+    if (!pick) return;
+    const rows = this.adjExportRows(pick.fold);
+    const ws = XLSX.utils.aoa_to_sheet([[pick.header], []]);
+    XLSX.utils.sheet_add_json(ws, rows, { origin: 'A3' });
+    ws['!merges'] = [{ s: { r: 0, c: 0 }, e: { r: 0, c: 9 } }];
+    if (ws['A1']) ws['A1'].s = { font: { name: 'Poppins', sz: 14, bold: true } };
     const wb = XLSX.utils.book_new();
-    XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(this.adjExportRows('external')), 'External Response');
-    XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(this.adjExportRows('internal')), 'Internal Resolution');
+    XLSX.utils.book_append_sheet(wb, ws, pick.fold === 'external' ? 'External Response' : 'Internal Resolution');
     XLSX.writeFile(wb, 'Adjudication_Response.xlsx');
   },
 
-  exportAdjPDF() {
+  async exportAdjPDF() {
+    const pick = this.adjPickExport();
+    if (!pick) return;
     const { jsPDF } = window.jspdf;
     const doc = new jsPDF({ orientation: 'landscape' });
-    const cols = ['Date','Claim No','Customer','Item','Reason','Response','Amount Rejected','Status'];
-    const body = fold => this.adjExportRows(fold).map(r => cols.map(c => String(r[c] ?? '')));
-    doc.text('External Response', 14, 14);
-    doc.autoTable({ startY: 18, head: [cols], body: body('external'), styles: { fontSize: 8 } });
-    doc.addPage('landscape');
-    doc.text('Internal Resolution - Internal Use Only', 14, 14);
-    doc.autoTable({ startY: 18, head: [cols], body: body('internal'), styles: { fontSize: 8 } });
+    let font = 'helvetica';
+    try {
+      const buf = await fetch('https://cdn.jsdelivr.net/gh/google/fonts@main/ofl/poppins/Poppins-Bold.ttf').then(r => r.arrayBuffer());
+      const bytes = new Uint8Array(buf);
+      let bin = '';
+      for (let i = 0; i < bytes.length; i += 8192) bin += String.fromCharCode(...bytes.subarray(i, i + 8192));
+      doc.addFileToVFS('Poppins-Bold.ttf', btoa(bin));
+      doc.addFont('Poppins-Bold.ttf', 'Poppins', 'bold');
+      font = 'Poppins';
+    } catch (e) {}
+    const cols = pick.fold === 'external'
+      ? ['Date', 'Claim No', 'Customer', 'Item', 'Reason', 'Response', 'Amount Rejected', 'Amount Reclaimed']
+      : ['Date', 'Claim No', 'Customer', 'Item', 'Reason', 'Response', 'Amount Rejected', 'Status'];
+    const body = this.adjExportRows(pick.fold).map(r => cols.map(c => String(r[c] ?? '')));
+    doc.setFont(font, 'bold');
+    doc.setFontSize(pick.header.length > 70 ? 11 : 14);
+    doc.text(pick.header, doc.internal.pageSize.getWidth() / 2, 14, { align: 'center' });
+    doc.autoTable({ startY: 20, head: [cols], body, styles: { fontSize: 8 } });
     this.mobileSafeDownload(doc.output('blob'), 'Adjudication_Response.pdf');
   },
 
