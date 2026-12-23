@@ -863,7 +863,7 @@ const App = {
     }
   },
 
-  ensureMissingButtons() {
+   ensureMissingButtons() {
     if (!$('addCustomerBtn')) {
       const tbl = $('customersTable');
       if (tbl) {
@@ -876,47 +876,209 @@ const App = {
         tbl.parentElement.insertBefore(btn, tbl);
       }
     }
-    if (!$('adjUploadBtn')) {
-      const tbl = $('adjTable');
-      if (tbl) {
-        const wrap = document.createElement('div');
-        wrap.style.margin = '8px 0';
-        wrap.innerHTML = `<label class="btn btn-primary" id="adjUploadBtn">Upload Adjudication<input type="file" accept=".xlsx,.xls,.csv" hidden onchange="App.importAdjudicationFile(this.files[0]); this.value=''" /></label>
-        <span class="helper-text" style="display:inline;margin-left:6px;">Excel/CSV columns: Date, Claim No, Customer, Item, Reason, Amount Rejected, Amount Reclaimed, Status</span>`;
-        tbl.parentElement.insertBefore(wrap, tbl);
-      }
+    const tbl = $('adjTable');
+    if (tbl && !$('adjUploadBtn')) {
+      const wrap = document.createElement('div');
+      wrap.style.cssText = 'margin:8px 0;display:flex;gap:6px;flex-wrap:wrap;align-items:center;';
+      wrap.innerHTML = `
+        <label class="btn btn-primary" id="adjUploadBtn">Upload Adjudication<input type="file" accept=".xlsx,.xls,.csv,.pdf" hidden onchange="App.importAdjudicationFile(this.files[0]); this.value=''" /></label>
+        <button type="button" class="btn btn-outline" onclick="App.exportAdjExcel()">Export Excel</button>
+        <button type="button" class="btn btn-outline" onclick="App.exportAdjPDF()">Export PDF</button>
+        <span class="helper-text" style="display:inline;">Excel, CSV or PDF. AI responds automatically.</span>`;
+      tbl.parentElement.insertBefore(wrap, tbl);
+
+      const head = document.createElement('h3');
+      head.textContent = 'External Response';
+      head.style.margin = '10px 0 4px';
+      tbl.parentElement.insertBefore(head, tbl);
+
+      const internal = document.createElement('div');
+      internal.innerHTML = `<h3 style="margin:16px 0 4px;">Internal Resolution</h3>
+        <div style="overflow-x:auto;"><table class="table" id="adjInternalTable">
+        <thead><tr><th>Date</th><th>Claim No</th><th>Customer</th><th>Item</th><th>Reason</th><th>Category</th><th>Response</th><th class="num">Rejected</th><th>Status</th></tr></thead>
+        <tbody></tbody></table></div>`;
+      tbl.parentElement.appendChild(internal);
     }
+    if (!this._adjRenderPatched) {
+      this._adjRenderPatched = true;
+      this.renderAdjudications = () => this.renderAdjTables();
+    }
+    this.renderAdjTables();
   },
 
-  importAdjudicationFile(file) {
-    if (!file) return;
-    this.withBuffer(`Importing ${file.name}...`, async () => {
-      const wb = XLSX.read(await file.arrayBuffer(), { type: 'array' });
-      const rows = XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]]);
-      if (!rows.length) return this.toast('That file has no rows.', true);
-      const pick = (r, names) => { for (const n of names) { const k = Object.keys(r).find(x => x.trim().toLowerCase() === n); if (k && r[k] !== '') return r[k]; } return ''; };
-      let added = 0;
-      rows.forEach(r => {
-        const claimNo = String(pick(r, ['claim no','claimno','claim number','claim']) || '').trim();
-        const customer = String(pick(r, ['customer','insurer','payer']) || '').trim();
-        if (!claimNo && !customer) return;
-        const rej = this.parseMoney(pick(r, ['amount rejected','rejected','amount','deduction']));
-        this.db.adjudications.unshift({
-          id: this.uid('adj'),
-          date: String(pick(r, ['date']) || this.today()).slice(0,10),
-          claimNo: claimNo, customer: customer,
-          item: String(pick(r, ['item','service','description']) || ''),
-          reason: String(pick(r, ['reason','query','remark']) || ''),
-          response: String(pick(r, ['response']) || 'Resubmitting with supporting documentation.'),
-          amountRejected: rej,
-          amountReclaimed: this.parseMoney(pick(r, ['amount reclaimed','reclaimed'])) || rej,
-          status: String(pick(r, ['status']) || 'Pending')
-        });
-        added++;
-      });
-      this.saveDB(); this.renderAdjudications();
-      this.toast(`Imported ${added} adjudication rows.`);
+  adjKey(a) {
+    return [a.customer, a.claimNo, a.item, a.amountRejected].map(x => String(x || '').trim().toLowerCase()).join('|');
+  },
+
+  adjCategory(reason, item, customer) {
+    const r = String(reason || '').toLowerCase();
+    const cust = this.db.customers.find(c => c.name.toLowerCase() === String(customer || '').trim().toLowerCase());
+    const excl = (cust?.exclusions || []).map(x => String(x).toLowerCase().trim()).filter(Boolean);
+    const it = String(item || '').toLowerCase();
+    if (excl.some(x => it.includes(x) || x.includes(it))) return 'Excluded item';
+    if (/exclud|not covered|non.?covered|benefit.*(exhaust|limit)|limit.*exhaust/.test(r)) return 'Excluded item';
+    if (/price|pricing|tariff|market rate|overcharg|higher than|rate/.test(r)) return 'Pricing';
+    if (/mismatch|diagnosis|not.*indicat|inappropriate|does not match|unrelated/.test(r)) return 'Mismatch';
+    if (/authori[sz]ation|pre.?auth|approval/.test(r)) return 'No authorization';
+    if (/document|prescription|lab report|report|attachment|missing/.test(r)) return 'Missing document';
+    if (/ineligible|expired|not.*member|membership/.test(r)) return 'Member ineligible';
+    if (/quantity|frequency|exceed/.test(r)) return 'Quantity exceeded';
+    if (/late|timely|submission.*delay/.test(r)) return 'Late submission';
+    if (/bundl|inclusive|package/.test(r)) return 'Bundled item';
+    if (/cod(e|ing)|icd/.test(r)) return 'Coding error';
+    if (/duplicate/.test(r)) return 'Duplicate';
+    return 'Other';
+  },
+
+  async callGeminiAdj(rows) {
+    const key = this.db.ai?.apiKey;
+    if (!key) throw new Error('No Gemini API key in Settings');
+    const model = this.db.ai?.model || 'gemini-2.5-flash';
+    const payload = rows.map((a, i) => {
+      const cust = this.db.customers.find(c => c.name.toLowerCase() === String(a.customer || '').trim().toLowerCase());
+      const claim = this.db.claims.find(c => String(c.claimNo).toLowerCase() === String(a.claimNo).toLowerCase());
+      return { i, customer: a.customer, item: a.item, reason: a.reason, amountRejected: a.amountRejected,
+        originalDiagnosis: claim?.diagnosis || '', insurerExclusions: (cust?.exclusions || []).slice(0, 300) };
     });
+    const prompt = `You are a strict medical claims adjudication assistant in Ghana.
+For each row decide ONE category: Mismatch, Pricing, Excluded item, No authorization, Missing document, Member ineligible, Quantity exceeded, Late submission, Bundled item, Coding error, Duplicate, Other.
+Rules:
+- If item matches insurerExclusions, category must be Excluded item.
+- Only for Mismatch, give diagnosis: a straightforward befitting diagnosis for the item, diagnosis ONLY, no comments, no explanation, no full sentence.
+- If not confident about the diagnosis, set confidence below 0.7 and diagnosis empty.
+- For all non-Mismatch categories, diagnosis must be empty.
+Return ONLY a JSON array: [{"i":0,"category":"Mismatch","diagnosis":"Acute malaria","confidence":0.9}]
+Rows: ${JSON.stringify(payload)}`;
+    const res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'x-goog-api-key': key },
+      body: JSON.stringify({ contents: [{ parts: [{ text: prompt }] }],
+        generationConfig: { temperature: 0, responseMimeType: 'application/json' } })
+    });
+    if (!res.ok) throw new Error('Gemini error ' + res.status);
+    const data = await res.json();
+    const text = data.candidates?.[0]?.content?.parts?.map(p => p.text).join('') || '[]';
+    return JSON.parse(text.replace(/```json|```/g, '').trim());
+  },
+
+  async importAdjudicationFile(file) {
+    if (!file) return;
+    this.withBuffer(`AI is reading ${file.name}...`, async () => {
+      let raw = [];
+      if (file.name.toLowerCase().endsWith('.pdf')) {
+        if (!window.pdfjsLib) return this.toast('PDF reader not loaded. Upload Excel instead.', true);
+        const pdf = await window.pdfjsLib.getDocument({ data: await file.arrayBuffer() }).promise;
+        let text = '';
+        for (let p = 1; p <= pdf.numPages; p++) {
+          const tc = await (await pdf.getPage(p)).getTextContent();
+          text += tc.items.map(x => x.str).join(' ') + '\n';
+        }
+        raw = await this.extractAdjFromText(text);
+      } else {
+        const wb = XLSX.read(await file.arrayBuffer(), { type: 'array' });
+        const rows = XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]]);
+        const pick = (r, names) => { for (const n of names) { const k = Object.keys(r).find(x => x.trim().toLowerCase() === n); if (k && r[k] !== '') return r[k]; } return ''; };
+        raw = rows.map(r => ({
+          date: String(pick(r, ['date']) || this.today()).slice(0, 10),
+          claimNo: String(pick(r, ['claim no','claimno','claim number','claim']) || '').trim(),
+          customer: String(pick(r, ['customer','insurer','payer']) || '').trim(),
+          item: String(pick(r, ['item','service','description']) || '').trim(),
+          reason: String(pick(r, ['reason','query','remark','remarks']) || '').trim(),
+          amountRejected: this.parseMoney(pick(r, ['amount rejected','rejected','amount','deduction']))
+        }));
+      }
+      raw = raw.filter(a => a.claimNo || a.customer || a.item);
+      if (!raw.length) return this.toast('No adjudication rows found in that file.', true);
+
+      const seen = new Set(this.db.adjudications.map(a => this.adjKey(a)));
+      let duplicates = 0;
+      const fresh = [];
+      raw.forEach(a => {
+        if (/duplicate/i.test(a.reason) || seen.has(this.adjKey(a))) { duplicates++; return; }
+        seen.add(this.adjKey(a)); fresh.push(a);
+      });
+
+      let external = 0, internal = 0;
+      for (let s = 0; s < fresh.length; s += 15) {
+        const batch = fresh.slice(s, s + 15);
+        let ai = [];
+        try { ai = await this.callGeminiAdj(batch); } catch (e) { console.log(e); }
+        batch.forEach((a, i) => {
+          const forced = this.adjCategory(a.reason, a.item, a.customer);
+          const got = ai.find(x => x.i === i) || {};
+          let category = forced !== 'Other' ? forced : (got.category || 'Other');
+          let fold = 'internal', response = 'Take action';
+          if (category === 'Pricing') { fold = 'external'; response = 'No current agreed tariff'; }
+          else if (category === 'Mismatch' && got.diagnosis && Number(got.confidence || 0) >= 0.7) {
+            fold = 'external'; response = String(got.diagnosis).trim().replace(/\.$/, '');
+          } else if (category === 'Mismatch') category = 'Mismatch - confirm diagnosis';
+          if (category === 'Duplicate') { duplicates++; return; }
+          this.db.adjudications.unshift({ id: this.uid('adj'), ...a, category, fold, response,
+            amountReclaimed: fold === 'external' ? a.amountRejected : 0,
+            status: fold === 'external' ? 'Ready to Resubmit' : 'Take Action' });
+          fold === 'external' ? external++ : internal++;
+        });
+      }
+      this.saveDB(); this.renderAdjTables();
+      this.toast(`AI done: ${external} external, ${internal} internal, ${duplicates} duplicates disregarded.`);
+    });
+  },
+
+  async extractAdjFromText(text) {
+    const key = this.db.ai?.apiKey;
+    if (!key) throw new Error('No Gemini API key in Settings');
+    const model = this.db.ai?.model || 'gemini-2.5-flash';
+    const res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'x-goog-api-key': key },
+      body: JSON.stringify({ contents: [{ parts: [{ text:
+        `Extract every adjudication/rejection row from this text. Return ONLY a JSON array with objects: {"date":"","claimNo":"","customer":"","item":"","reason":"","amountRejected":0}. Do not invent rows.\n\n${text.slice(0, 30000)}` }] }],
+        generationConfig: { temperature: 0, responseMimeType: 'application/json' } })
+    });
+    if (!res.ok) throw new Error('Gemini error ' + res.status);
+    const data = await res.json();
+    const out = data.candidates?.[0]?.content?.parts?.map(p => p.text).join('') || '[]';
+    return JSON.parse(out.replace(/```json|```/g, '').trim());
+  },
+
+  renderAdjTables() {
+    const extBody = document.querySelector('#adjTable tbody');
+    if (!extBody) return;
+    const all = this.db.adjudications || [];
+    const ext = all.filter(a => a.fold === 'external' || (!a.fold && a.response && a.response !== 'Take action'));
+    const int = all.filter(a => !ext.includes(a));
+    extBody.innerHTML = ext.map(a => `<tr><td>${a.date || ''}</td><td>${this.escapeHtml(a.claimNo || '')}</td><td>${this.escapeHtml(a.customer || '')}</td><td>${this.escapeHtml(a.item || '')}</td><td>${this.escapeHtml(a.reason || '')}</td><td>${this.escapeHtml(a.response || '')}</td><td class="num">${this.fmt(a.amountRejected)}</td><td class="num">${this.fmt(a.amountReclaimed)}</td><td>${a.status || ''}</td><td>-</td></tr>`).join('');
+    const intBody = document.querySelector('#adjInternalTable tbody');
+    if (intBody) intBody.innerHTML = int.map(a => `<tr><td>${a.date || ''}</td><td>${this.escapeHtml(a.claimNo || '')}</td><td>${this.escapeHtml(a.customer || '')}</td><td>${this.escapeHtml(a.item || '')}</td><td>${this.escapeHtml(a.reason || '')}</td><td>${this.escapeHtml(a.category || 'Other')}</td><td>Take action</td><td class="num">${this.fmt(a.amountRejected)}</td><td>${a.status || 'Take Action'}</td></tr>`).join('');
+  },
+
+  adjExportRows(fold) {
+    return (this.db.adjudications || []).filter(a => fold === 'external'
+      ? (a.fold === 'external' || (!a.fold && a.response && a.response !== 'Take action'))
+      : !(a.fold === 'external' || (!a.fold && a.response && a.response !== 'Take action')))
+      .map(a => ({ Date: a.date, 'Claim No': a.claimNo, Customer: a.customer, Item: a.item, Reason: a.reason,
+        Category: a.category || '', Response: fold === 'external' ? a.response : 'Take action',
+        'Amount Rejected': a.amountRejected, 'Amount Reclaimed': a.amountReclaimed, Status: a.status }));
+  },
+
+  exportAdjExcel() {
+    const wb = XLSX.utils.book_new();
+    XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(this.adjExportRows('external')), 'External Response');
+    XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(this.adjExportRows('internal')), 'Internal Resolution');
+    XLSX.writeFile(wb, 'Adjudication_Response.xlsx');
+  },
+
+  exportAdjPDF() {
+    const { jsPDF } = window.jspdf;
+    const doc = new jsPDF({ orientation: 'landscape' });
+    const cols = ['Date','Claim No','Customer','Item','Reason','Response','Amount Rejected','Status'];
+    const body = fold => this.adjExportRows(fold).map(r => cols.map(c => String(r[c] ?? '')));
+    doc.text('External Response', 14, 14);
+    doc.autoTable({ startY: 18, head: [cols], body: body('external'), styles: { fontSize: 8 } });
+    doc.addPage('landscape');
+    doc.text('Internal Resolution - Internal Use Only', 14, 14);
+    doc.autoTable({ startY: 18, head: [cols], body: body('internal'), styles: { fontSize: 8 } });
+    this.mobileSafeDownload(doc.output('blob'), 'Adjudication_Response.pdf');
   },
 
   
