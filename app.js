@@ -862,6 +862,129 @@ const App = {
       inp.parentElement?.appendChild(hint);
     }
   },
+      mergeClaimRows(rows) {
+    const out = [];
+    let pending = [];
+    for (const r of rows) {
+      const claim = String(r.claimNo || r.claimNumber || '').trim();
+      const date = String(r.date || '').trim();
+      const item = r.item || r.itemRejected || '';
+      if (/^CHI/i.test(claim)) {
+        if (pending.length) {
+          for (const p of pending) {
+            out.push({
+              ...r,
+              item: p.item,
+              itemRejected: p.item,
+              amount: p.amount,
+              amountRejected: p.amount,
+              rejected: p.amount,
+              reason: r.response || r.reason || r.reasons || '',
+              reasons: r.response || r.reason || r.reasons || '',
+              response: p.response || r.response || ''
+            });
+          }
+          pending = [];
+        } else {
+          out.push(r);
+        }
+      } else if (/^(Reject|Approved)/i.test(date) && item && !isNaN(parseFloat(claim))) {
+        pending.push({ item, amount: parseFloat(claim), response: r.response || '' });
+      }
+    }
+    return out;
+  },
+
+    findAdjFromRow(tr) {
+    const c = [...tr.children].map(x => x.innerText.trim());
+    const claim = c.find(x => /^CHI/i.test(x)) || '';
+    return (this.db.adjudications || []).find(r =>
+      String(r.claimNo || r.claimNumber || '') === claim &&
+      c.some(x => x && (r.item === x || r.itemRejected === x))
+    ) || (this.db.adjudications || []).find(r => String(r.claimNo || r.claimNumber || '') === claim);
+  },
+
+  refreshAdj() {
+    this.saveDB();
+    if (this.renderAdjudications) this.renderAdjudications();
+    else if (this.renderAll) this.renderAll();
+    else location.reload();
+    setTimeout(() => this.ensureActionButtons(), 300);
+  },
+
+  editAdj(tr) {
+    const r = this.findAdjFromRow(tr);
+    if (!r) return alert('Record not found.');
+    const ask = (label, val) => prompt(label, val ?? '');
+    const date = ask('Date (YYYY-MM-DD)', r.date); if (date === null) return;
+    const customer = ask('Customer', r.customer); if (customer === null) return;
+    const item = ask('Item', r.item || r.itemRejected); if (item === null) return;
+    const reason = ask('Reason', r.reason || r.reasons || r.response); if (reason === null) return;
+    const amount = ask('Amount Rejected', r.amountRejected ?? r.amount ?? r.rejected); if (amount === null) return;
+    const status = ask('Status', r.status); if (status === null) return;
+    Object.assign(r, { date, customer, item, itemRejected: item, reason, reasons: reason, status,
+      amount: Number(amount) || 0, amountRejected: Number(amount) || 0, rejected: Number(amount) || 0 });
+    this.refreshAdj();
+  },
+
+  deleteAdj(tr) {
+    const r = this.findAdjFromRow(tr);
+    if (!r) return alert('Record not found.');
+    if (!confirm(`Delete ${r.claimNo || ''} - ${r.item || r.itemRejected || ''}?`)) return;
+    this.db.adjudications = this.db.adjudications.filter(x => x !== r);
+    this.refreshAdj();
+  },
+
+  clearAdjByMonthInsurer() {
+    const all = this.db.adjudications || [];
+    const insurers = [...new Set(all.map(r => r.insurer || r.payer || '').filter(Boolean))];
+    const month = prompt('Month to clear (YYYY-MM), leave blank for all months:', new Date().toISOString().slice(0, 7));
+    if (month === null) return;
+    const insurer = prompt('Insurer to clear, leave blank for all insurers:\n' + insurers.join('\n'), insurers[0] || '');
+    if (insurer === null) return;
+    const match = r =>
+      (!month || String(r.date || '').startsWith(month.trim())) &&
+      (!insurer || String(r.insurer || r.payer || '').toLowerCase().includes(insurer.trim().toLowerCase()));
+    const count = all.filter(match).length;
+    if (!count) return alert('No records match that month/insurer.');
+    if (!confirm(`Delete ${count} records for ${month || 'all months'} / ${insurer || 'all insurers'}? This cannot be undone.`)) return;
+    this.db.adjudications = all.filter(r => !match(r));
+    this.refreshAdj();
+    alert(`Deleted ${count} records.`);
+  },
+
+  ensureActionButtons() {
+    document.querySelectorAll('table tbody tr').forEach(tr => {
+      if (tr.dataset.adjBtns || !/CHI/i.test(tr.innerText)) return;
+      tr.dataset.adjBtns = '1';
+      const cell = tr.lastElementChild;
+      if (!cell) return;
+      cell.innerHTML = '';
+      const mk = (label, fn) => {
+        const b = document.createElement('button');
+        b.textContent = label;
+        b.className = 'btn btn-sm';
+        b.style.marginRight = '4px';
+        b.onclick = () => fn(tr);
+        cell.appendChild(b);
+      };
+      mk('Edit', t => this.editAdj(t));
+      mk('Delete', t => this.deleteAdj(t));
+    });
+    if (!$('clearAdjBtn')) {
+      const host = $('page-adjudications') || document.querySelector('table')?.parentElement;
+      if (host) {
+        const b = document.createElement('button');
+        b.id = 'clearAdjBtn';
+        b.textContent = 'Clear by Month / Insurer';
+        b.className = 'btn btn-danger';
+        b.style.cssText = 'margin:10px 0;';
+        b.onclick = () => this.clearAdjByMonthInsurer();
+        host.insertBefore(b, host.firstChild);
+      }
+    }
+  },
+
   ensureAiSettings() {
     if ($('aiSettingsForm') || $('aiApiKey')) return;
     const host = $('page-settings');
@@ -904,6 +1027,8 @@ const App = {
 
    ensureMissingButtons() {
          this.ensureAiSettings();
+         this.ensureActionButtons();
+    setInterval(() => this.ensureActionButtons(), 1500);
     if (!$('addCustomerBtn')) {
       const tbl = $('customersTable');
       if (tbl) {
@@ -1067,6 +1192,9 @@ Rows: ${JSON.stringify(sample)}` }] }],
         }
         alert('Rows found: ' + raw.length + (raw[0] ? ' | First: ' + JSON.stringify(raw[0]) : ' | Gemini could not map this file. Check API key/model in Settings.'));
       }
+          raw = this.mergeClaimRows(raw);
+    this.db.adjudications = [];
+    alert('After merge: ' + raw.length + ' | first: ' + JSON.stringify(raw[0]));
       raw = raw.filter(a => a.claimNo || a.customer || a.item);
       if (!raw.length) return this.toast('No adjudication rows found in that file.', true);
 
