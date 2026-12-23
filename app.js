@@ -1292,7 +1292,7 @@ Rows: ${JSON.stringify(sample)}` }] }],
       : !(a.fold === 'external' || (!a.fold && a.response && a.response !== 'Take action')))
       .map(a => ({ Date: a.date, 'Claim No': a.claimNo, Customer: a.customer, Item: a.item, Reason: a.reason,
         Category: a.category || '', Response: fold === 'external' ? a.reason : 'Take action',
-        'Amount Rejected': a.amountRejected, ''Amount Reclaimed': a.amountReclaimed, ...(fold === 'external' ? {} : { Status: a.status }) }));
+        'Amount Rejected': a.amountRejected, 'Amount Reclaimed': a.amountReclaimed, ...(fold === 'external' ? {} : { Status: a.status }) }));
   },
 
     adjPickExport() {
