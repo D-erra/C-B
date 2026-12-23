@@ -960,6 +960,33 @@ Rows: ${JSON.stringify(payload)}`;
     const text = data.candidates?.[0]?.content?.parts?.map(p => p.text).join('') || '[]';
     return JSON.parse(text.replace(/```json|```/g, '').trim());
   },
+  async adjAiMapColumns(grid, fileName) {
+    const key = this.db.ai?.apiKey;
+    if (!key) return null;
+    const model = this.db.ai?.model || 'gemini-2.5-flash';
+    const sample = grid.slice(0, 30).map(r => r.slice(0, 20).map(v => String(v ?? '').slice(0, 60)));
+    const res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'x-goog-api-key': key },
+      body: JSON.stringify({ contents: [{ parts: [{ text:
+        `This is the top of an insurer adjudication/rejection spreadsheet named "${fileName}". Headers differ per insurer.
+Find the header row and map columns by MEANING. Return ONLY JSON:
+{"headerRow":0,"customerName":"","columns":{"date":-1,"claimNo":-1,"customer":-1,"item":-1,"reason":-1,"amount":-1}}
+Rules:
+- headerRow is the 0-based index of the header row in the rows below.
+- Column values are 0-based indexes, or -1 if absent.
+- item = drug/service/procedure/treatment charged. NOT provider/facility name.
+- reason = rejection/query reason or remarks. NOT an amount column like "Queried Amount".
+- amount = amount rejected/deducted/queried, the money column.
+- customerName = insurer/scheme name if it appears in title rows or filename, else "".
+Rows: ${JSON.stringify(sample)}` }] }],
+        generationConfig: { temperature: 0, responseMimeType: 'application/json' } })
+    });
+    if (!res.ok) return null;
+    const data = await res.json();
+    const text = data.candidates?.[0]?.content?.parts?.map(p => p.text).join('') || '';
+    try { return JSON.parse(text.replace(/```json|```/g, '').trim()); } catch (e) { return null; }
+  },
 
   async importAdjudicationFile(file) {
         alert('File picked: ' + (file ? file.name : 'none'));
@@ -975,33 +1002,21 @@ Rows: ${JSON.stringify(payload)}`;
           text += tc.items.map(x => x.str).join(' ') + '\n';
         }
         raw = await this.extractAdjFromText(text);
-            } else {
+                 } else {
         const wb = XLSX.read(await file.arrayBuffer(), { type: 'array' });
-        const norm = (v) => String(v ?? '').trim().toLowerCase();
-        const findCol = (heads, words) => heads.findIndex(h => words.some(w => h.includes(w)));
         for (const sheetName of wb.SheetNames) {
           const grid = XLSX.utils.sheet_to_json(wb.Sheets[sheetName], { header: 1, defval: '' });
-          let headRow = -1, cols = null;
-          for (let r = 0; r < Math.min(grid.length, 25); r++) {
-            const heads = grid[r].map(norm);
-            const c = {
-              date: findCol(heads, ['date']),
-              claimNo: findCol(heads, ['claim no', 'claim number', 'claim id', 'claim']),
-              customer: findCol(heads, ['customer', 'insurer', 'payer', 'scheme']),
-              item: findCol(heads, ['item', 'service', 'drug', 'procedure', 'description']),
-              reason: findCol(heads, ['reason', 'query', 'remark', 'comment', 'rejection']),
-              amount: findCol(heads, ['rejected', 'deduction', 'queried', 'amount'])
-            };
-            const hits = [c.claimNo, c.item, c.reason, c.amount].filter(x => x >= 0).length;
-            if (hits >= 2) { headRow = r; cols = c; break; }
-          }
-          if (headRow < 0) continue;
+          if (grid.length < 2) continue;
+          const map = await this.adjAiMapColumns(grid, file.name);
+          if (!map || !map.columns) continue;
+          const cols = map.columns;
+          const headRow = Number(map.headerRow || 0);
           grid.slice(headRow + 1).forEach(row => {
             const get = (i) => i >= 0 ? String(row[i] ?? '').trim() : '';
             const a = {
               date: get(cols.date).slice(0, 10) || this.today(),
               claimNo: get(cols.claimNo),
-              customer: get(cols.customer),
+              customer: get(cols.customer) || map.customerName || '',
               item: get(cols.item),
               reason: get(cols.reason),
               amountRejected: this.parseMoney(cols.amount >= 0 ? row[cols.amount] : 0)
@@ -1010,7 +1025,7 @@ Rows: ${JSON.stringify(payload)}`;
           });
           if (raw.length) break;
         }
-        alert('Sheets: ' + wb.SheetNames.join(', ') + ' | Rows found: ' + raw.length + (raw[0] ? ' | First: ' + JSON.stringify(raw[0]) : ''));
+        alert('Rows found: ' + raw.length + (raw[0] ? ' | First: ' + JSON.stringify(raw[0]) : ' | Gemini could not map this file. Check API key/model in Settings.'));
       }
       raw = raw.filter(a => a.claimNo || a.customer || a.item);
       if (!raw.length) return this.toast('No adjudication rows found in that file.', true);
