@@ -879,8 +879,8 @@ const App = {
               amount: p.amount,
               amountRejected: p.amount,
               rejected: p.amount,
-              reason: r.response || r.reason || r.reasons || '',
-              reasons: r.response || r.reason || r.reasons || '',
+              reason: p.reason || r.reason || r.reasons || '',
+              reasons: p.reason || r.reason || r.reasons || '',
               response: p.response || r.response || ''
             });
           }
@@ -889,7 +889,7 @@ const App = {
           out.push(r);
         }
       } else if (/^(Reject|Approved)/i.test(date) && item && !isNaN(parseFloat(claim))) {
-        pending.push({ item, amount: parseFloat(claim), response: r.response || '' });
+        pending.push({ item, amount: parseFloat(claim), response: r.response || '', reason: r.reason || r.reasons || '' });
       }
     }
     return out;
@@ -1199,6 +1199,7 @@ Rows: ${JSON.stringify(sample)}` }] }],
           const map = await this.adjAiMapColumns(grid, file.name);
           if (!map || !map.columns) continue;
           const cols = map.columns;
+          alert('Map: ' + JSON.stringify(map));
           const headRow = Number(map.headerRow || 0);
           grid.slice(headRow + 1).forEach(row => {
             const get = (i) => i >= 0 ? String(row[i] ?? '').trim() : '';
