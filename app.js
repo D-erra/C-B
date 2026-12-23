@@ -809,6 +809,7 @@ const App = {
     this.ensureClearAllFiguresButton();
     this.ensureClaimsStatusQuickFilter();
     this.ensurePDFVetAccept();
+    this.ensureMissingButtons();
     this.navigate('dashboard');
     if (this.sbReady()) this.syncAndShow(false);
   },
@@ -862,6 +863,63 @@ const App = {
     }
   },
 
+  ensureMissingButtons() {
+    if (!$('addCustomerBtn')) {
+      const tbl = $('customersTable');
+      if (tbl) {
+        const btn = document.createElement('button');
+        btn.type = 'button'; btn.id = 'addCustomerBtn';
+        btn.className = 'btn btn-primary';
+        btn.textContent = '+ Add Customer';
+        btn.style.margin = '8px 0';
+        btn.addEventListener('click', () => this.openCustomerModal());
+        tbl.parentElement.insertBefore(btn, tbl);
+      }
+    }
+    if (!$('adjUploadBtn')) {
+      const tbl = $('adjTable');
+      if (tbl) {
+        const wrap = document.createElement('div');
+        wrap.style.margin = '8px 0';
+        wrap.innerHTML = `<label class="btn btn-primary" id="adjUploadBtn">Upload Adjudication<input type="file" accept=".xlsx,.xls,.csv" hidden onchange="App.importAdjudicationFile(this.files[0]); this.value=''" /></label>
+        <span class="helper-text" style="display:inline;margin-left:6px;">Excel/CSV columns: Date, Claim No, Customer, Item, Reason, Amount Rejected, Amount Reclaimed, Status</span>`;
+        tbl.parentElement.insertBefore(wrap, tbl);
+      }
+    }
+  },
+
+  importAdjudicationFile(file) {
+    if (!file) return;
+    this.withBuffer(`Importing ${file.name}...`, async () => {
+      const wb = XLSX.read(await file.arrayBuffer(), { type: 'array' });
+      const rows = XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]]);
+      if (!rows.length) return this.toast('That file has no rows.', true);
+      const pick = (r, names) => { for (const n of names) { const k = Object.keys(r).find(x => x.trim().toLowerCase() === n); if (k && r[k] !== '') return r[k]; } return ''; };
+      let added = 0;
+      rows.forEach(r => {
+        const claimNo = String(pick(r, ['claim no','claimno','claim number','claim']) || '').trim();
+        const customer = String(pick(r, ['customer','insurer','payer']) || '').trim();
+        if (!claimNo && !customer) return;
+        const rej = this.parseMoney(pick(r, ['amount rejected','rejected','amount','deduction']));
+        this.db.adjudications.unshift({
+          id: this.uid('adj'),
+          date: String(pick(r, ['date']) || this.today()).slice(0,10),
+          claimNo: claimNo, customer: customer,
+          item: String(pick(r, ['item','service','description']) || ''),
+          reason: String(pick(r, ['reason','query','remark']) || ''),
+          response: String(pick(r, ['response']) || 'Resubmitting with supporting documentation.'),
+          amountRejected: rej,
+          amountReclaimed: this.parseMoney(pick(r, ['amount reclaimed','reclaimed'])) || rej,
+          status: String(pick(r, ['status']) || 'Pending')
+        });
+        added++;
+      });
+      this.saveDB(); this.renderAdjudications();
+      this.toast(`Imported ${added} adjudication rows.`);
+    });
+  },
+
+  
   setDefaultDates() {
     const t = this.today();
     ['colDate','adjDate','adjtDate','fuDate'].forEach(id => { const el = $(id); if (el) el.value = t; });
