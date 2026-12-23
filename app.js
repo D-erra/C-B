@@ -962,6 +962,7 @@ Rows: ${JSON.stringify(payload)}`;
   },
 
   async importAdjudicationFile(file) {
+        alert('File picked: ' + (file ? file.name : 'none'));
     if (!file) return;
     this.withBuffer(`AI is reading ${file.name}...`, async () => {
       let raw = [];
