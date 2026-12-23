@@ -975,18 +975,42 @@ Rows: ${JSON.stringify(payload)}`;
           text += tc.items.map(x => x.str).join(' ') + '\n';
         }
         raw = await this.extractAdjFromText(text);
-      } else {
+            } else {
         const wb = XLSX.read(await file.arrayBuffer(), { type: 'array' });
-        const rows = XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]]);
-        const pick = (r, names) => { for (const n of names) { const k = Object.keys(r).find(x => x.trim().toLowerCase() === n); if (k && r[k] !== '') return r[k]; } return ''; };
-        raw = rows.map(r => ({
-          date: String(pick(r, ['date']) || this.today()).slice(0, 10),
-          claimNo: String(pick(r, ['claim no','claimno','claim number','claim']) || '').trim(),
-          customer: String(pick(r, ['customer','insurer','payer']) || '').trim(),
-          item: String(pick(r, ['item','service','description']) || '').trim(),
-          reason: String(pick(r, ['reason','query','remark','remarks']) || '').trim(),
-          amountRejected: this.parseMoney(pick(r, ['amount rejected','rejected','amount','deduction']))
-        }));
+        const norm = (v) => String(v ?? '').trim().toLowerCase();
+        const findCol = (heads, words) => heads.findIndex(h => words.some(w => h.includes(w)));
+        for (const sheetName of wb.SheetNames) {
+          const grid = XLSX.utils.sheet_to_json(wb.Sheets[sheetName], { header: 1, defval: '' });
+          let headRow = -1, cols = null;
+          for (let r = 0; r < Math.min(grid.length, 25); r++) {
+            const heads = grid[r].map(norm);
+            const c = {
+              date: findCol(heads, ['date']),
+              claimNo: findCol(heads, ['claim no', 'claim number', 'claim id', 'claim']),
+              customer: findCol(heads, ['customer', 'insurer', 'payer', 'scheme']),
+              item: findCol(heads, ['item', 'service', 'drug', 'procedure', 'description']),
+              reason: findCol(heads, ['reason', 'query', 'remark', 'comment', 'rejection']),
+              amount: findCol(heads, ['rejected', 'deduction', 'queried', 'amount'])
+            };
+            const hits = [c.claimNo, c.item, c.reason, c.amount].filter(x => x >= 0).length;
+            if (hits >= 2) { headRow = r; cols = c; break; }
+          }
+          if (headRow < 0) continue;
+          grid.slice(headRow + 1).forEach(row => {
+            const get = (i) => i >= 0 ? String(row[i] ?? '').trim() : '';
+            const a = {
+              date: get(cols.date).slice(0, 10) || this.today(),
+              claimNo: get(cols.claimNo),
+              customer: get(cols.customer),
+              item: get(cols.item),
+              reason: get(cols.reason),
+              amountRejected: this.parseMoney(cols.amount >= 0 ? row[cols.amount] : 0)
+            };
+            if (a.claimNo || a.item || a.reason) raw.push(a);
+          });
+          if (raw.length) break;
+        }
+        alert('Sheets: ' + wb.SheetNames.join(', ') + ' | Rows found: ' + raw.length + (raw[0] ? ' | First: ' + JSON.stringify(raw[0]) : ''));
       }
       raw = raw.filter(a => a.claimNo || a.customer || a.item);
       if (!raw.length) return this.toast('No adjudication rows found in that file.', true);
