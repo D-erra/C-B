@@ -895,15 +895,24 @@ const App = {
     return out;
   },
 
-    findAdjFromRow(tr) {
+      findAdjFromRow(tr) {
     const c = [...tr.children].map(x => x.innerText.trim());
     const claim = c.find(x => /^CHI/i.test(x)) || '';
-    return (this.db.adjudications || []).find(r =>
-      String(r.claimNo || r.claimNumber || '') === claim &&
-      c.some(x => x && (r.item === x || r.itemRejected === x))
-    ) || (this.db.adjudications || []).find(r => String(r.claimNo || r.claimNumber || '') === claim);
+    const all = this.db.adjudications || [];
+    if (claim) {
+      const byClaimItem = all.find(r =>
+        String(r.claimNo || r.claimNumber || '') === claim &&
+        c.some(x => x && (r.item === x || r.itemRejected === x)));
+      if (byClaimItem) return byClaimItem;
+      const byClaim = all.find(r => String(r.claimNo || r.claimNumber || '') === claim);
+      if (byClaim) return byClaim;
+    }
+    return all.find(r =>
+      c.includes(String(r.date || '')) &&
+      c.some(x => x && (r.item === x || r.itemRejected === x)) &&
+      c.some(x => x && r.customer === x)
+    ) || all.find(r => c.some(x => x && (r.item === x || r.itemRejected === x)));
   },
-
   refreshAdj() {
     this.saveDB();
     if (this.renderAdjudications) this.renderAdjudications();
@@ -952,10 +961,18 @@ const App = {
     this.refreshAdj();
     alert(`Deleted ${count} records.`);
   },
-
+  clearAdjTable() {
+    const count = (this.db.adjudications || []).length;
+    if (!count) return alert('Table is already empty.');
+    if (!confirm(`Delete ALL ${count} records in the table? This cannot be undone.`)) return;
+    if (!confirm('Are you sure? All months and all insurers will be cleared.')) return;
+    this.db.adjudications = [];
+    this.refreshAdj();
+    alert(`Deleted ${count} records. Table cleared.`);
+  },
   ensureActionButtons() {
     document.querySelectorAll('table tbody tr').forEach(tr => {
-      if (tr.dataset.adjBtns || !/CHI/i.test(tr.innerText)) return;
+      if (tr.dataset.adjBtns) return;
       tr.dataset.adjBtns = '1';
       const cell = tr.lastElementChild;
       if (!cell) return;
@@ -971,18 +988,26 @@ const App = {
       mk('Edit', t => this.editAdj(t));
       mk('Delete', t => this.deleteAdj(t));
     });
-    if (!$('clearAdjBtn')) {
       const host = $('page-adjudications') || document.querySelector('table')?.parentElement;
-      if (host) {
-        const b = document.createElement('button');
-        b.id = 'clearAdjBtn';
-        b.textContent = 'Clear by Month / Insurer';
-        b.className = 'btn btn-danger';
-        b.style.cssText = 'margin:10px 0;';
-        b.onclick = () => this.clearAdjByMonthInsurer();
-        host.insertBefore(b, host.firstChild);
-      }
+    if (host && !$('clearAdjBtn')) {
+      const b = document.createElement('button');
+      b.id = 'clearAdjBtn';
+      b.textContent = 'Clear by Month / Insurer';
+      b.className = 'btn btn-warning';
+      b.style.cssText = 'margin:10px 6px 10px 0;';
+      b.onclick = () => this.clearAdjByMonthInsurer();
+      host.insertBefore(b, host.firstChild);
     }
+    if (host && !$('clearAdjTableBtn')) {
+      const b = document.createElement('button');
+      b.id = 'clearAdjTableBtn';
+      b.textContent = 'Clear Table';
+      b.className = 'btn btn-danger';
+      b.style.cssText = 'margin:10px 0;';
+      b.onclick = () => this.clearAdjTable();
+      const ref = $('clearAdjBtn');
+      if (ref) ref.after(b); else host.insertBefore(b, host.firstChild);
+    }  
   },
 
   ensureAiSettings() {
@@ -999,7 +1024,7 @@ const App = {
           <div class="form-group"><label>Provider</label>
             <select id="aiProvider"><option value="gemini">Gemini</option><option value="offline">Offline</option></select></div>
           <div class="form-group"><label>Model</label>
-            <input id="aiModel" placeholder="gemini-2.5-flash" /></div>
+            <input id="aiModel" placeholder="gemini-3.5-flash-lite" /></div>
           <div class="form-group"><label>Gemini API Key</label>
             <input id="aiApiKey" type="password" placeholder="Paste Gemini API key" autocomplete="off" /></div>
           <div class="form-group"><label>Price Tolerance %</label>
@@ -1009,14 +1034,14 @@ const App = {
       </form>`;
     host.insertBefore(box, host.firstChild);
     $('aiProvider').value = this.db.ai?.provider || 'gemini';
-    $('aiModel').value = this.db.ai?.model || 'gemini-2.5-flash';
+    $('aiModel').value = this.db.ai?.model || 'gemini-3.5-flash-lite';
     $('aiApiKey').value = this.db.ai?.apiKey || '';
     $('aiPriceTolerance').value = this.db.ai?.priceTolerancePct ?? 15;
     $('aiSettingsForm').addEventListener('submit', (e) => {
       e.preventDefault();
       this.db.ai = {
         provider: $('aiProvider').value,
-        model: $('aiModel').value.trim() || 'gemini-2.5-flash',
+        model: $('aiModel').value.trim() || 'gemini-3.5-flash-lite',
         apiKey: $('aiApiKey').value.trim(),
         priceTolerancePct: Number($('aiPriceTolerance').value || 15)
       };
@@ -1098,7 +1123,7 @@ const App = {
   async callGeminiAdj(rows) {
     const key = this.db.ai?.apiKey;
     if (!key) throw new Error('No Gemini API key in Settings');
-    const model = this.db.ai?.model || 'gemini-2.5-flash';
+    const model = this.db.ai?.model || 'gemini-3.5-flash-lite';
     const payload = rows.map((a, i) => {
       const cust = this.db.customers.find(c => c.name.toLowerCase() === String(a.customer || '').trim().toLowerCase());
       const claim = this.db.claims.find(c => String(c.claimNo).toLowerCase() === String(a.claimNo).toLowerCase());
@@ -1128,7 +1153,7 @@ Rows: ${JSON.stringify(payload)}`;
   async adjAiMapColumns(grid, fileName) {
     const key = this.db.ai?.apiKey;
     if (!key) { alert('No Gemini API key saved in Settings'); return null; }
-    const model = this.db.ai?.model || 'gemini-2.5-flash';
+    const model = this.db.ai?.model || 'gemini-3.5-flash-lite';
     const sample = grid.slice(0, 30).map(r => r.slice(0, 20).map(v => String(v ?? '').slice(0, 60)));
     const res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`, {
       method: 'POST',
@@ -1179,6 +1204,7 @@ Rows: ${JSON.stringify(sample)}` }] }],
           grid.slice(headRow + 1).forEach(row => {
             const get = (i) => i >= 0 ? String(row[i] ?? '').trim() : '';
             const a = {
+              insurer: map.customerName || file.name.replace(/\.[^.]+$/, ''),
               date: get(cols.date).slice(0, 10) || this.today(),
               claimNo: get(cols.claimNo),
               customer: get(cols.customer) || map.customerName || '',
@@ -1235,7 +1261,7 @@ Rows: ${JSON.stringify(sample)}` }] }],
   async extractAdjFromText(text) {
     const key = this.db.ai?.apiKey;
     if (!key) throw new Error('No Gemini API key in Settings');
-    const model = this.db.ai?.model || 'gemini-2.5-flash';
+    const model = this.db.ai?.model || 'gemini-3.5-flash-lite';
     const res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', 'x-goog-api-key': key },
