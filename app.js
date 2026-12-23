@@ -492,24 +492,20 @@ const App = {
     return true;
   },
   async sbRequest(path, options = {}, retry = true) {
-    const sb = this.db.supabase;
-    const headers = {
-      'Content-Type': 'application/json',
-      apikey: sb.key,
-      Authorization: 'Bearer ' + sb.accessToken,
-      Prefer: 'resolution=merge-duplicates,return=minimal'
-    };
-    const res = await fetch(sb.url + '/rest/v1/' + path, { ...options, headers });
-    if (res.status === 401 && retry) {
-      const renewed = await this.refreshSupabaseToken();
-      if (renewed) return this.sbRequest(path, options, false);
-    }
-    if (!res.ok) {
-      const detail = await res.text();
-      throw new Error(res.status + ' ' + detail.slice(0, 160));
-    }
-    return res;
-  },
+  const headers = {
+    'Content-Type': 'application/json',
+    apikey: SB_KEY,
+    Authorization: 'Bearer ' + SB_KEY,
+    Prefer: 'resolution=merge-duplicates,return=minimal'
+  };
+  const res = await fetch(SB_URL + '/rest/v1/' + path, { ...options, headers });
+  if (!res.ok) {
+    const detail = await res.text();
+    throw new Error(res.status + ' ' + detail.slice(0, 160));
+  }
+  return res;
+},
+  
   async sbFetchAll(table) {
     const all = [];
     for (let from = 0; ; from += 1000) {
