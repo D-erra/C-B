@@ -962,7 +962,7 @@ Rows: ${JSON.stringify(payload)}`;
   },
   async adjAiMapColumns(grid, fileName) {
     const key = this.db.ai?.apiKey;
-    if (!key) return null;
+    if (!key) { alert('No Gemini API key saved in Settings'); return null; }
     const model = this.db.ai?.model || 'gemini-2.5-flash';
     const sample = grid.slice(0, 30).map(r => r.slice(0, 20).map(v => String(v ?? '').slice(0, 60)));
     const res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`, {
@@ -982,7 +982,7 @@ Rules:
 Rows: ${JSON.stringify(sample)}` }] }],
         generationConfig: { temperature: 0, responseMimeType: 'application/json' } })
     });
-    if (!res.ok) return null;
+    if (!res.ok) { alert('Gemini error ' + res.status + ' model=' + model + ' ' + (await res.text()).slice(0, 300)); return null; }
     const data = await res.json();
     const text = data.candidates?.[0]?.content?.parts?.map(p => p.text).join('') || '';
     try { return JSON.parse(text.replace(/```json|```/g, '').trim()); } catch (e) { return null; }
