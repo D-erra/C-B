@@ -1133,9 +1133,8 @@ const App = {
 For each row decide ONE category: Mismatch, Pricing, Excluded item, No authorization, Missing document, Member ineligible, Quantity exceeded, Late submission, Bundled item, Coding error, Duplicate, Other.
 Rules:
 - If item matches insurerExclusions, category must be Excluded item.
-- Only for Mismatch, give diagnosis: a straightforward befitting diagnosis for the item, diagnosis ONLY, no comments, no explanation, no full sentence.
+- For EVERY row, give diagnosis: a simple befitting diagnosis for the item rejected, diagnosis ONLY, no comments, no explanation, no details, no full sentence.
 - If not confident about the diagnosis, set confidence below 0.7 and diagnosis empty.
-- For all non-Mismatch categories, diagnosis must be empty.
 Return ONLY a JSON array: [{"i":0,"category":"Mismatch","diagnosis":"Acute malaria","confidence":0.9}]
 Rows: ${JSON.stringify(payload)}`;
     const res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`, {
@@ -1178,7 +1177,6 @@ Rows: ${JSON.stringify(sample)}` }] }],
   },
 
   async importAdjudicationFile(file) {
-        alert('File picked: ' + (file ? file.name : 'none'));
     if (!file) return;
     this.withBuffer(`AI is reading ${file.name}...`, async () => {
       let raw = [];
@@ -1199,7 +1197,6 @@ Rows: ${JSON.stringify(sample)}` }] }],
           const map = await this.adjAiMapColumns(grid, file.name);
           if (!map || !map.columns) continue;
           const cols = map.columns;
-          alert('Map: ' + JSON.stringify(map));
           const headRow = Number(map.headerRow || 0);
           grid.slice(headRow + 1).forEach(row => {
             const get = (i) => i >= 0 ? String(row[i] ?? '').trim() : '';
@@ -1216,11 +1213,9 @@ Rows: ${JSON.stringify(sample)}` }] }],
           });
           if (raw.length) break;
         }
-        alert('Rows found: ' + raw.length + (raw[0] ? ' | First: ' + JSON.stringify(raw[0]) : ' | Gemini could not map this file. Check API key/model in Settings.'));
-      }
+       
           raw = this.mergeClaimRows(raw);
     this.db.adjudications = [];
-    alert('After merge: ' + raw.length + ' | first: ' + JSON.stringify(raw[0]));
       raw = raw.filter(a => a.claimNo || a.customer || a.item);
       if (!raw.length) return this.toast('No adjudication rows found in that file.', true);
 
@@ -1242,10 +1237,9 @@ Rows: ${JSON.stringify(sample)}` }] }],
           const got = ai.find(x => x.i === i) || {};
           let category = forced !== 'Other' ? forced : (got.category || 'Other');
           let fold = 'internal', response = 'Take action';
-          if (category === 'Pricing') { fold = 'external'; response = a.reason; }
-          else if (category === 'Mismatch' && got.diagnosis && Number(got.confidence || 0) >= 0.7) {
+                    if ((category === 'Pricing' || category === 'Mismatch') && got.diagnosis && Number(got.confidence || 0) >= 0.7) {
             fold = 'external'; response = String(got.diagnosis).trim().replace(/\.$/, '');
-          } else if (category === 'Mismatch') category = 'Mismatch - confirm diagnosis';
+          } else if (category === 'Mismatch' || category === 'Pricing') category = category + ' - confirm diagnosis';
           if (category === 'Duplicate') { duplicates++; return; }
           this.db.adjudications.unshift({ id: this.uid('adj'), ...a, category, fold, response,
             amountReclaimed: fold === 'external' ? a.amountRejected : 0,
@@ -1282,7 +1276,7 @@ Rows: ${JSON.stringify(sample)}` }] }],
     const ext = all.filter(a => a.fold === 'external' || (!a.fold && a.response && a.response !== 'Take action'));
     const int = all.filter(a => !ext.includes(a));
     document.querySelectorAll('#adjTable thead th').forEach(th => { if (th.textContent.trim() === 'Status') th.remove(); });
-    extBody.innerHTML = ext.map(a => `<tr><td>${a.date || ''}</td><td>${this.escapeHtml(a.claimNo || '')}</td><td>${this.escapeHtml(a.customer || '')}</td><td>${this.escapeHtml(a.item || '')}</td><td>${this.escapeHtml(a.reason || '')}</td><td>${this.escapeHtml(a.reason || '')}</td><td class="num">${this.fmt(a.amountRejected)}</td><td class="num">${this.fmt(a.amountReclaimed)}</td></tr>`).join('');
+    extBody.innerHTML = ext.map(a => `<tr><td>${a.date || ''}</td><td>${this.escapeHtml(a.claimNo || '')}</td><td>${this.escapeHtml(a.customer || '')}</td><td>${this.escapeHtml(a.item || '')}</td><td>${this.escapeHtml(a.reason || '')}</td><td>${this.escapeHtml(a.response || '')}</td><td class="num">${this.fmt(a.amountRejected)}</td><td class="num">${this.fmt(a.amountReclaimed)}</td></tr>`).join('');
     const intBody = document.querySelector('#adjInternalTable tbody');
     if (intBody) intBody.innerHTML = int.map(a => `<tr><td>${a.date || ''}</td><td>${this.escapeHtml(a.claimNo || '')}</td><td>${this.escapeHtml(a.customer || '')}</td><td>${this.escapeHtml(a.item || '')}</td><td>${this.escapeHtml(a.reason || '')}</td><td>${this.escapeHtml(a.category || 'Other')}</td><td>Take action</td><td class="num">${this.fmt(a.amountRejected)}</td><td>${a.status || 'Take Action'}</td></tr>`).join('');
   },
@@ -1292,7 +1286,7 @@ Rows: ${JSON.stringify(sample)}` }] }],
       ? (a.fold === 'external' || (!a.fold && a.response && a.response !== 'Take action'))
       : !(a.fold === 'external' || (!a.fold && a.response && a.response !== 'Take action')))
       .map(a => ({ Date: a.date, 'Claim No': a.claimNo, Customer: a.customer, Item: a.item, Reason: a.reason,
-        Category: a.category || '', Response: fold === 'external' ? a.reason : 'Take action',
+        Category: a.category || '', Response: fold === 'external' ? (a.response || '') : 'Take action',
         'Amount Rejected': a.amountRejected, 'Amount Reclaimed': a.amountReclaimed, ...(fold === 'external' ? {} : { Status: a.status }) }));
   },
 
