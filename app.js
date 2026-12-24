@@ -1213,7 +1213,7 @@ Rows: ${JSON.stringify(sample)}` }] }],
           });
           if (raw.length) break;
         }
-       
+       }
           raw = this.mergeClaimRows(raw);
     this.db.adjudications = [];
       raw = raw.filter(a => a.claimNo || a.customer || a.item);
