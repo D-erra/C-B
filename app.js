@@ -2719,35 +2719,197 @@ openAdjustmentModal(customerId) {
 };
 
 window.addEventListener('DOMContentLoaded', () => App.init());
-// AI auto-switch: Gemini models, then Groq on high demand
+// ===== UNIVERSAL AI ADJUDICATION MODULE =====
 (function () {
-  const GROQ_KEY = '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';
-  const MODELS = ['gemini-3.5-flash', 'gemini-3.1-flash-lite', 'gemini-2.5-flash', 'gemini-2.5-flash-lite'];
-  const origFetch = window.fetch.bind(window);
+  const GROQ_KEY = 'PASTE_NEW_GROQ_KEY_HERE';
+  const MODELS = ['gemini-3.5-flash-lite', 'gemini-3.5-flash', 'gemini-2.5-flash', 'gemini-2.5-flash-lite'];
+  const FIELDS = ['date','claimNo','customer','item','reason','category','response','amountRejected','amountReclaimed','status'];
+  const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+  const money = v => Number(String(v ?? 0).replace(/[^0-9.\-]/g, '')) || 0;
+  const parseJSON = t => { try { return JSON.parse(String(t).replace(/```json|```/g, '').trim()); } catch (e) { return null; } };
 
-  window.fetch = async (url, opts = {}) => {
-    if (typeof url !== 'string' || !url.includes('generativelanguage.googleapis.com')) return origFetch(url, opts);
-    let res = await origFetch(url, opts);
-    for (const m of MODELS) {
-      if (res.ok || ![429, 500, 503, 404].includes(res.status)) return res;
-      if (url.includes('/' + m + ':')) continue;
-      console.log('Gemini failed', res.status, 'switching to', m);
-      res = await origFetch(url.replace(/models\/[^:]+:/, 'models/' + m + ':'), opts);
+  async function ai(prompt, image) {
+    const key = App.db.ai?.apiKey;
+    const typed = String(App.db.ai?.model || '').trim().replace(/^models\//, '');
+    const models = [...new Set([typed, ...MODELS].filter(Boolean))];
+    let lastErr = '';
+    if (key) for (const m of models) {
+      try {
+        const parts = [{ text: prompt }];
+        if (image) parts.push({ inlineData: { mimeType: image.type, data: image.data } });
+        const r = await fetch('https://generativelanguage.googleapis.com/v1beta/models/' + encodeURIComponent(m) + ':generateContent', {
+          method: 'POST', headers: { 'Content-Type': 'application/json', 'x-goog-api-key': key },
+          body: JSON.stringify({ contents: [{ parts }], generationConfig: { temperature: 0, responseMimeType: 'application/json' } })
+        });
+        if (r.ok) { const d = await r.json(); return d.candidates?.[0]?.content?.parts?.map(p => p.text).join('') || ''; }
+        lastErr = m + ' ' + r.status; console.log('AI switch:', lastErr);
+        if (![429, 500, 503, 404].includes(r.status)) break;
+      } catch (e) { lastErr = e.message; }
     }
-    if (res.ok) return res;
-    if (!GROQ_KEY.trim() || GROQ_KEY.includes('PASTE')) return res;
-    try {
-      const prompt = JSON.parse(opts.body).contents[0].parts[0].text;
-      const g = await origFetch('https://api.groq.com/openai/v1/chat/completions', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + GROQ_KEY.trim() },
+    if (!image && GROQ_KEY && !GROQ_KEY.includes('PASTE')) {
+      const g = await fetch('https://api.groq.com/openai/v1/chat/completions', {
+        method: 'POST', headers: { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + GROQ_KEY.trim() },
         body: JSON.stringify({ model: 'openai/gpt-oss-120b', temperature: 0, messages: [{ role: 'user', content: prompt }] })
       });
-      if (!g.ok) { console.log('Groq failed', g.status, await g.text()); return res; }
-      const text = (await g.json()).choices?.[0]?.message?.content || '';
-      console.log('Gemini down, Groq answered');
-      return new Response(JSON.stringify({ candidates: [{ content: { parts: [{ text }] } }] }),
-        { status: 200, headers: { 'Content-Type': 'application/json' } });
-    } catch (e) { return res; }
+      if (g.ok) return (await g.json()).choices?.[0]?.message?.content || '';
+      lastErr = 'Groq ' + g.status;
+    }
+    throw new Error('All AI failed. Last: ' + lastErr);
+  }
+
+  const EXTRACT = 'Extract every adjudication/rejection/query row. Return ONLY a JSON array: [{"date":"","claimNo":"","customer":"","item":"","reason":"","amountRejected":0}]. customer = insurer/scheme. item = drug/service/procedure charged, NOT facility. reason = rejection reason, NOT an amount. Do not invent rows.\n';
+
+  async function readFile(file) {
+    const name = file.name.toLowerCase();
+    if (/\.(png|jpe?g|webp)$/.test(name) || file.type.startsWith('image/')) {
+      const buf = new Uint8Array(await file.arrayBuffer()); let bin = '';
+      buf.forEach(b => bin += String.fromCharCode(b));
+      return parseJSON(await ai(EXTRACT, { type: file.type || 'image/jpeg', data: btoa(bin) })) || [];
+    }
+    if (name.endsWith('.pdf')) {
+      if (!window.pdfjsLib) throw new Error('PDF reader not loaded');
+      const pdf = await pdfjsLib.getDocument({ data: await file.arrayBuffer() }).promise; let text = '';
+      for (let p = 1; p <= pdf.numPages; p++) text += (await (await pdf.getPage(p)).getTextContent()).items.map(x => x.str).join(' ') + '\n';
+      if (text.trim().length < 50) throw new Error('Scanned PDF. Screenshot the pages and upload as images.');
+      return parseJSON(await ai(EXTRACT + text.slice(0, 60000))) || [];
+    }
+    if (/\.(txt|csv)$/.test(name) && name.endsWith('.txt'))
+      return parseJSON(await ai(EXTRACT + (await file.text()).slice(0, 60000))) || [];
+    if (name.endsWith('.docx')) {
+      if (!window.JSZip) throw new Error('Word reader not loaded. Save as PDF or Excel.');
+      const zip = await JSZip.loadAsync(await file.arrayBuffer());
+      const xml = await zip.file('word/document.xml').async('string');
+      const text = xml.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ');
+      return parseJSON(await ai(EXTRACT + text.slice(0, 60000))) || [];
+    }
+    const wb = XLSX.read(await file.arrayBuffer(), { type: 'array' }); const rows = [];
+    for (const sn of wb.SheetNames) {
+      const grid = XLSX.utils.sheet_to_json(wb.Sheets[sn], { header: 1, defval: '' });
+      if (grid.length < 2) continue;
+      const sample = grid.slice(0, 30).map(r => r.slice(0, 20).map(v => String(v ?? '').slice(0, 60)));
+      const map = parseJSON(await ai('Top of insurer spreadsheet "' + file.name + '", sheet "' + sn + '". Find header row, map columns by MEANING. Return ONLY JSON {"headerRow":0,"customerName":"","columns":{"date":-1,"claimNo":-1,"customer":-1,"item":-1,"reason":-1,"amount":-1}}. 0-based indexes, -1 absent. item=drug/service, NOT facility. reason=rejection reason, NOT amount. amount=money rejected/queried.\nRows: ' + JSON.stringify(sample)));
+      if (!map?.columns) continue;
+      const c = map.columns, get = (row, i) => i >= 0 ? String(row[i] ?? '').trim() : '';
+      grid.slice(Number(map.headerRow || 0) + 1).forEach(row => {
+        const a = { date: get(row, c.date).slice(0, 10), claimNo: get(row, c.claimNo),
+          customer: get(row, c.customer) || map.customerName || '', item: get(row, c.item),
+          reason: get(row, c.reason), amountRejected: money(c.amount >= 0 ? row[c.amount] : 0) };
+        if (a.claimNo || a.item || a.reason) rows.push(a);
+      });
+      if (rows.length) break;
+    }
+    return rows;
+  }
+
+  async function classify(rows) {
+    for (let s = 0; s < rows.length; s += 15) {
+      const batch = rows.slice(s, s + 15); let out = [];
+      try {
+        out = parseJSON(await ai('Strict medical claims adjudication assistant in Ghana. For each row pick ONE category: Mismatch, Pricing, Excluded item, No authorization, Missing document, Member ineligible, Quantity exceeded, Late submission, Bundled item, Coding error, Duplicate, Other. Give diagnosis: simple befitting diagnosis for the item, diagnosis ONLY, no sentence. If unsure, confidence below 0.7 and diagnosis empty. Return ONLY JSON array [{"i":0,"category":"Mismatch","diagnosis":"Acute malaria","confidence":0.9}]\nRows: ' +
+          JSON.stringify(batch.map((a, i) => ({ i, customer: a.customer, item: a.item, reason: a.reason, amountRejected: a.amountRejected }))))) || [];
+      } catch (e) { console.log(e); }
+      batch.forEach((a, i) => {
+        const got = out.find(x => x.i === i) || {};
+        const forced = App.adjCategory ? App.adjCategory(a.reason, a.item, a.customer) : 'Other';
+        a.category = forced !== 'Other' ? forced : (got.category || 'Other');
+        a.fold = 'internal'; a.response = 'Take action'; a.amountReclaimed = 0; a.status = 'Ready to Resubmit';
+        if (['Pricing', 'Mismatch'].includes(a.category) && got.diagnosis && Number(got.confidence || 0) >= 0.7) {
+          a.fold = 'external'; a.response = String(got.diagnosis).trim().replace(/\.$/, ''); a.amountReclaimed = a.amountRejected;
+        } else if (['Pricing', 'Mismatch'].includes(a.category)) { a.category += ' - confirm diagnosis'; a.status = 'Ready to Resubmit'; }
+        if (a.fold === 'internal') a.status = 'Take Action';
+      });
+    }
+    return rows;
+  }
+
+  App.importAdjudicationFile = async function (file) {
+    if (!file) return;
+    const run = async () => {
+      let raw = await readFile(file);
+      raw = raw.filter(a => a && (a.claimNo || a.customer || a.item));
+      if (!raw.length) return App.toast('No adjudication rows found in that file.', true);
+      const seen = new Set((App.db.adjudications || []).map(a => App.adjKey(a)));
+      const fresh = raw.filter(a => !seen.has(App.adjKey(a)) && !/duplicate/i.test(a.reason || ''));
+      await classify(fresh);
+      fresh.forEach(a => App.db.adjudications.unshift({ id: App.uid('adj'), date: a.date || App.today(),
+        claimNo: a.claimNo || '', customer: a.customer || '', item: a.item || '', reason: a.reason || '',
+        amountRejected: money(a.amountRejected), amountReclaimed: money(a.amountReclaimed),
+        category: a.category, fold: a.fold, response: a.response, status: a.status }));
+      App.saveDB(); App.renderAdjTables();
+      const ext = fresh.filter(a => a.fold === 'external').length;
+      App.toast('AI done: ' + ext + ' external, ' + (fresh.length - ext) + ' internal, ' + (raw.length - fresh.length) + ' duplicates removed.');
+    };
+    try { App.withBuffer ? await App.withBuffer('AI is reading ' + file.name + '...', run) : await run(); }
+    catch (e) { App.toast(e.message, true); }
   };
+
+  function rowHtml(a) {
+    const cell = f => '<td contenteditable="true" data-id="' + a.id + '" data-f="' + f + '">' + esc(a[f]) + '</td>';
+    return '<tr>' + cell('date') + cell('claimNo') + cell('customer') + cell('item') + cell('reason') +
+      cell('category') + cell('response') +
+      '<td class="num" contenteditable="true" data-id="' + a.id + '" data-f="amountRejected">' + esc(a.amountRejected) + '</td>' +
+      '<td class="num" contenteditable="true" data-id="' + a.id + '" data-f="amountReclaimed">' + esc(a.amountReclaimed) + '</td>' +
+      cell('status') + '<td><button class="btn btn-outline" onclick="App.adjMove(\'' + a.id + '\')">Move</button> ' +
+      '<button class="btn btn-outline" onclick="App.adjDelete(\'' + a.id + '\')">Delete</button></td></tr>';
+  }
+
+  App.renderAdjTables = function () {
+    const q = (document.getElementById('adjSearch')?.value || '').toLowerCase();
+    const all = (App.db.adjudications || []).filter(a => !q || JSON.stringify(a).toLowerCase().includes(q));
+    const ext = all.filter(a => a.fold === 'external'), int = all.filter(a => a.fold !== 'external');
+    const head = '<tr><th>Date</th><th>Claim No</th><th>Customer</th><th>Item</th><th>Reason</th><th>Category</th><th>Response</th><th class="num">Rejected</th><th class="num">Reclaimed</th><th>Status</th><th>Actions</th></tr>';
+    [['adjTable', ext], ['adjInternalTable', int]].forEach(([id, list]) => {
+      const t = document.getElementById(id); if (!t) return;
+      t.querySelector('thead').innerHTML = head;
+      t.querySelector('tbody').innerHTML = list.map(rowHtml).join('') ||
+        '<tr><td colspan="11">No rows</td></tr>';
+    });
+    const tot = document.getElementById('adjTotals');
+    if (tot) tot.textContent = 'External: ' + ext.length + ' rows, reclaim ' + App.fmt(ext.reduce((s, a) => s + money(a.amountReclaimed), 0)) +
+      ' | Internal: ' + int.length + ' rows, rejected ' + App.fmt(int.reduce((s, a) => s + money(a.amountRejected), 0));
+    document.querySelectorAll('[data-id][data-f]').forEach(td => td.onblur = () => {
+      const a = App.db.adjudications.find(x => x.id === td.dataset.id); if (!a) return;
+      a[td.dataset.f] = td.dataset.f.startsWith('amount') ? money(td.textContent) : td.textContent.trim();
+      App.saveDB();
+    });
+  };
+  App.adjMove = id => { const a = App.db.adjudications.find(x => x.id === id);
+    a.fold = a.fold === 'external' ? 'internal' : 'external';
+    a.status = a.fold === 'external' ? 'Ready to Resubmit' : 'Take Action';
+    a.amountReclaimed = a.fold === 'external' ? a.amountRejected : 0; App.saveDB(); App.renderAdjTables(); };
+  App.adjDelete = id => { App.db.adjudications = App.db.adjudications.filter(x => x.id !== id); App.saveDB(); App.renderAdjTables(); };
+
+  App.adjExport = function (kind, fold) {
+    let list = App.db.adjudications || [];
+    if (fold) list = list.filter(a => a.fold === fold);
+    const data = list.map(a => Object.fromEntries(FIELDS.map(f => [f, a[f] ?? ''])));
+    if (!data.length) return App.toast('Nothing to export.', true);
+    if (kind === 'excel') return App.exportToExcel(data, 'Adjudication_' + (fold || 'all') + '.xlsx');
+    if (kind === 'csv') {
+      const csv = [FIELDS.join(','), ...data.map(r => FIELDS.map(f => '"' + String(r[f]).replace(/"/g, '""') + '"').join(','))].join('\n');
+      return App.mobileSafeDownload(new Blob([csv], { type: 'text/csv' }), 'Adjudication_' + (fold || 'all') + '.csv');
+    }
+    if (kind === 'pdf' && window.jspdf) {
+      const doc = new jspdf.jsPDF({ orientation: 'landscape' });
+      doc.autoTable({ head: [FIELDS], body: data.map(r => FIELDS.map(f => r[f])) });
+      return App.mobileSafeDownload(doc.output('blob'), 'Adjudication_' + (fold || 'all') + '.pdf');
+    }
+    window.print();
+  };
+
+  setInterval(() => {
+    const input = document.querySelector('#adjUploadBtn input');
+    if (input) input.accept = '.xlsx,.xls,.csv,.pdf,.docx,.txt,.png,.jpg,.jpeg,.webp';
+    const tbl = document.getElementById('adjTable');
+    if (!tbl || document.getElementById('adjToolbar')) return;
+    const bar = document.createElement('div'); bar.id = 'adjToolbar';
+    bar.style.cssText = 'margin:8px 0;display:flex;gap:6px;flex-wrap:wrap;align-items:center;';
+    bar.innerHTML = '<input id="adjSearch" placeholder="Search adjudication..." oninput="App.renderAdjTables()" />' +
+      '<span id="adjTotals" class="helper-text"></span>' +
+      ['excel','csv','pdf','print'].map(k => '<button class="btn btn-outline" onclick="App.adjExport(\'' + k + '\')">' + k.toUpperCase() + ' All</button>').join('') +
+      '<button class="btn btn-outline" onclick="App.adjExport(\'excel\',\'external\')">Excel External</button>' +
+      '<button class="btn btn-outline" onclick="App.adjExport(\'excel\',\'internal\')">Excel Internal</button>';
+    tbl.parentElement.insertBefore(bar, tbl);
+    App.renderAdjTables();
+  }, 1000);
 })();
