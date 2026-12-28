@@ -340,6 +340,17 @@ body {
   filter: drop-shadow(0 6px 14px rgba(0,0,0,0.35));
 }
 
+/* login banner: uploaded app icon */
+#loginLogoWrap img { display: none !important; }
+#loginLogoWrap {
+  width: 88px; height: 88px;
+  margin: 0 auto 12px;
+  border-radius: 22px;
+  background: url('icon-192.png') center / contain no-repeat !important;
+  font-size: 0; color: transparent;
+  filter: drop-shadow(0 10px 22px rgba(0,0,0,0.35));
+}
+
 /* menu green again, roomier arrangement */
 .sidebar-nav { padding: 14px 12px; gap: 4px; }
 .nav-link, .nav-group-btn {
