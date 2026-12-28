@@ -2731,7 +2731,7 @@ window.addEventListener('DOMContentLoaded', () => App.init());
     for (const m of MODELS) {
       if (res.ok || ![429, 500, 503, 404].includes(res.status)) return res;
       if (url.includes('/' + m + ':')) continue;
-      console.log('Gemini busy, switching to', m);
+      console.log('Gemini failed', res.status, 'switching to', m);
       res = await origFetch(url.replace(/models\/[^:]+:/, 'models/' + m + ':'), opts);
     }
     if (res.ok) return res;
@@ -2743,7 +2743,7 @@ window.addEventListener('DOMContentLoaded', () => App.init());
         headers: { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + GROQ_KEY.trim() },
         body: JSON.stringify({ model: 'openai/gpt-oss-120b', temperature: 0, messages: [{ role: 'user', content: prompt }] })
       });
-      if (!g.ok) return res;
+      if (!g.ok) { console.log('Groq failed', g.status, await g.text()); return res; }
       const text = (await g.json()).choices?.[0]?.message?.content || '';
       console.log('Gemini down, Groq answered');
       return new Response(JSON.stringify({ candidates: [{ content: { parts: [{ text }] } }] }),
