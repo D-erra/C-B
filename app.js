@@ -2808,18 +2808,24 @@ window.addEventListener('DOMContentLoaded', () => App.init());
     for (let s = 0; s < rows.length; s += 15) {
       const batch = rows.slice(s, s + 15); let out = [];
       try {
-        out = parseJSON(await ai('Strict medical claims adjudication assistant in Ghana. For each row pick ONE category: Mismatch, Pricing, Excluded item, No authorization, Missing document, Member ineligible, Quantity exceeded, Late submission, Bundled item, Coding error, Duplicate, Other. Give diagnosis: simple befitting diagnosis for the item, diagnosis ONLY, no sentence. If unsure, confidence below 0.7 and diagnosis empty. Return ONLY JSON array [{"i":0,"category":"Mismatch","diagnosis":"Acute malaria","confidence":0.9}]\nRows: ' +
+        out = parseJSON(await ai('Strict medical claims adjudication assistant in Ghana. For each row pick ONE category: Mismatch, Pricing, Excluded item, No authorization, Missing document, Member ineligible, Quantity exceeded, Late submission, Bundled item, Coding error, Duplicate, Other. Diagnosis ONLY for Mismatch rows: simple befitting diagnosis for the item, diagnosis ONLY, no sentence. For all other categories diagnosis must be empty. If unsure of diagnosis, confidence below 0.7 and diagnosis empty. Return ONLY JSON array [{"i":0,"category":"Mismatch","diagnosis":"Acute malaria","confidence":0.9}]\nRows: ' +
           JSON.stringify(batch.map((a, i) => ({ i, customer: a.customer, item: a.item, reason: a.reason, amountRejected: a.amountRejected }))))) || [];
       } catch (e) { console.log(e); }
       batch.forEach((a, i) => {
         const got = out.find(x => x.i === i) || {};
         const forced = App.adjCategory ? App.adjCategory(a.reason, a.item, a.customer) : 'Other';
         a.category = forced !== 'Other' ? forced : (got.category || 'Other');
-        a.fold = 'internal'; a.response = 'Take action'; a.amountReclaimed = 0; a.status = 'Ready to Resubmit';
-        if (['Pricing', 'Mismatch'].includes(a.category) && got.diagnosis && Number(got.confidence || 0) >= 0.7) {
-          a.fold = 'external'; a.response = String(got.diagnosis).trim().replace(/\.$/, ''); a.amountReclaimed = a.amountRejected;
-        } else if (['Pricing', 'Mismatch'].includes(a.category)) { a.category += ' - confirm diagnosis'; a.status = 'Ready to Resubmit'; }
-        if (a.fold === 'internal') a.status = 'Take Action';
+        if (a.category === 'Pricing') {
+          a.fold = 'external'; a.response = 'No Current Agreed Tariff, Revert.';
+          a.amountReclaimed = a.amountRejected; a.status = 'Ready to Resubmit';
+        } else if (a.category === 'Mismatch' && got.diagnosis && Number(got.confidence || 0) >= 0.7) {
+          a.fold = 'external'; a.response = String(got.diagnosis).trim().replace(/\.$/, '');
+          a.amountReclaimed = a.amountRejected; a.status = 'Ready to Resubmit';
+        } else {
+          if (a.category === 'Mismatch') a.category = 'Mismatch - confirm diagnosis';
+          a.fold = 'internal'; a.response = 'Take action';
+          a.amountReclaimed = 0; a.status = 'Take Action';
+        }
       });
     }
     return rows;
@@ -2832,7 +2838,7 @@ window.addEventListener('DOMContentLoaded', () => App.init());
       raw = raw.filter(a => a && (a.claimNo || a.customer || a.item));
       if (!raw.length) return App.toast('No adjudication rows found in that file.', true);
       const seen = new Set((App.db.adjudications || []).map(a => App.adjKey(a)));
-      const fresh = raw.filter(a => !seen.has(App.adjKey(a)) && !/duplicate/i.test(a.reason || ''));
+      const fresh = raw.filter(a => !seen.has(App.adjKey(a)));
       await classify(fresh);
       fresh.forEach(a => App.db.adjudications.unshift({ id: App.uid('adj'), date: a.date || App.today(),
         claimNo: a.claimNo || '', customer: a.customer || '', item: a.item || '', reason: a.reason || '',
@@ -2840,7 +2846,7 @@ window.addEventListener('DOMContentLoaded', () => App.init());
         category: a.category, fold: a.fold, response: a.response, status: a.status }));
       App.saveDB(); App.renderAdjTables();
       const ext = fresh.filter(a => a.fold === 'external').length;
-      App.toast('AI done: ' + ext + ' external, ' + (fresh.length - ext) + ' internal, ' + (raw.length - fresh.length) + ' duplicates removed.');
+      App.toast('AI done: ' + ext + ' external, ' + (fresh.length - ext) + ' internal, ' + (raw.length - fresh.length) + ' already in system.');
     };
     try { App.withBuffer ? await App.withBuffer('AI is reading ' + file.name + '...', run) : await run(); }
     catch (e) { App.toast(e.message, true); }
