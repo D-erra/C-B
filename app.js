@@ -2724,6 +2724,9 @@ window.addEventListener('DOMContentLoaded', () => App.init());
   const GROQ_KEY = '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';
   const MODELS = ['gemini-3.5-flash-lite', 'gemini-3.5-flash', 'gemini-2.5-flash', 'gemini-2.5-flash-lite'];
   let geminiDown = false;
+  let adjPageSize = 20, adjPageExt = 1, adjPageInt = 1;
+  App.adjSetPageSize = v => { adjPageSize = Number(v); adjPageExt = 1; adjPageInt = 1; App.renderAdjTables(); };
+  App.adjPage = (fold, dir) => { if (fold === 'external') adjPageExt = Math.max(1, adjPageExt + dir); else adjPageInt = Math.max(1, adjPageInt + dir); App.renderAdjTables(); };
   const FIELDS = ['date','claimNo','customer','item','reason','category','response','amountRejected','amountReclaimed','status'];
   const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
   const money = v => Number(String(v ?? 0).replace(/[^0-9.\-]/g, '')) || 0;
@@ -2865,7 +2868,9 @@ window.addEventListener('DOMContentLoaded', () => App.init());
   App.renderAdjTables = function () {
     const q = (document.getElementById('adjSearch')?.value || '').toLowerCase();
     const all = (App.db.adjudications || []).filter(a => !q || JSON.stringify(a).toLowerCase().includes(q));
-    const ext = all.filter(a => a.fold === 'external'), int = all.filter(a => a.fold !== 'external');
+    const extAll = all.filter(a => a.fold === 'external'), intAll = all.filter(a => a.fold !== 'external');
+    const ext = adjPageSize ? extAll.slice((adjPageExt - 1) * adjPageSize, adjPageExt * adjPageSize) : extAll;
+    const int = adjPageSize ? intAll.slice((adjPageInt - 1) * adjPageSize, adjPageInt * adjPageSize) : intAll;
     const head = '<tr><th>Date</th><th>Claim No</th><th>Customer</th><th>Item</th><th>Reason</th><th>Category</th><th>Response</th><th class="num">Rejected</th><th class="num">Reclaimed</th><th>Status</th><th>Actions</th></tr>';
     [['adjTable', ext], ['adjInternalTable', int]].forEach(([id, list]) => {
       const t = document.getElementById(id); if (!t) return;
@@ -2874,8 +2879,8 @@ window.addEventListener('DOMContentLoaded', () => App.init());
         '<tr><td colspan="11">No rows</td></tr>';
     });
     const tot = document.getElementById('adjTotals');
-    if (tot) tot.textContent = 'External: ' + ext.length + ' rows, reclaim ' + App.fmt(ext.reduce((s, a) => s + money(a.amountReclaimed), 0)) +
-      ' | Internal: ' + int.length + ' rows, rejected ' + App.fmt(int.reduce((s, a) => s + money(a.amountRejected), 0));
+    if (tot) tot.textContent = 'External: ' + extAll.length + ' rows (page ' + adjPageExt + '), reclaim ' + App.fmt(extAll.reduce((s, a) => s + money(a.amountReclaimed), 0)) +
+      ' | Internal: ' + intAll.length + ' rows (page ' + adjPageInt + '), rejected ' + App.fmt(intAll.reduce((s, a) => s + money(a.amountRejected), 0));
     document.querySelectorAll('[data-id][data-f]').forEach(td => td.onblur = () => {
       const a = App.db.adjudications.find(x => x.id === td.dataset.id); if (!a) return;
       a[td.dataset.f] = td.dataset.f.startsWith('amount') ? money(td.textContent) : td.textContent.trim();
@@ -2913,7 +2918,11 @@ window.addEventListener('DOMContentLoaded', () => App.init());
     if (!tbl || document.getElementById('adjToolbar')) return;
     const bar = document.createElement('div'); bar.id = 'adjToolbar';
     bar.style.cssText = 'margin:8px 0;display:flex;gap:6px;flex-wrap:wrap;align-items:center;';
-    bar.innerHTML = '<input id="adjSearch" placeholder="Search adjudication..." oninput="App.renderAdjTables()" />' +
+    bar.innerHTML =
+      '<select onchange="App.adjSetPageSize(this.value)"><option value="20">20 items</option><option value="50">50 items</option><option value="100">100 items</option><option value="0">All items</option></select>' +
+      '<button class="btn btn-outline" onclick="App.adjPage(\'external\',-1)">◀ Ext</button><button class="btn btn-outline" onclick="App.adjPage(\'external\',1)">Ext ▶</button>' +
+      '<button class="btn btn-outline" onclick="App.adjPage(\'internal\',-1)">◀ Int</button><button class="btn btn-outline" onclick="App.adjPage(\'internal\',1)">Int ▶</button>' +
+      '<input id="adjSearch" placeholder="Search adjudication..." oninput="App.renderAdjTables()" />' +
       '<span id="adjTotals" class="helper-text"></span>' +
       ['excel','csv','pdf','print'].map(k => '<button class="btn btn-outline" onclick="App.adjExport(\'' + k + '\')">' + k.toUpperCase() + ' All</button>').join('') +
       '<button class="btn btn-outline" onclick="App.adjExport(\'excel\',\'external\')">Excel External</button>' +
@@ -2921,4 +2930,27 @@ window.addEventListener('DOMContentLoaded', () => App.init());
     tbl.parentElement.insertBefore(bar, tbl);
     App.renderAdjTables();
   }, 1000);
+
+  const floatBar = document.createElement('div');
+  floatBar.style.cssText = 'position:fixed;left:0;right:0;bottom:0;height:18px;overflow-x:auto;overflow-y:hidden;background:#fff;z-index:9999;border-top:1px solid #ccc;';
+  floatBar.innerHTML = '<div style="height:1px;"></div>';
+  document.body.appendChild(floatBar);
+  let syncing = false;
+  setInterval(() => {
+    const tables = ['adjTable', 'adjInternalTable'].map(id => document.getElementById(id)).filter(Boolean);
+    if (!tables.length) return;
+    floatBar.firstChild.style.width = Math.max(...tables.map(t => t.scrollWidth)) + 'px';
+    tables.forEach(t => {
+      if (!t.parentElement.classList.contains('adjScroll')) {
+        const w = document.createElement('div'); w.className = 'adjScroll'; w.style.overflowX = 'auto';
+        t.parentElement.insertBefore(w, t); w.appendChild(t);
+      }
+      t.parentElement.onscroll = e => { if (!syncing) { syncing = true; floatBar.scrollLeft = e.target.scrollLeft; syncing = false; } };
+    });
+  }, 1000);
+  floatBar.onscroll = () => {
+    if (syncing) return; syncing = true;
+    document.querySelectorAll('.adjScroll').forEach(w => w.scrollLeft = floatBar.scrollLeft);
+    syncing = false;
+  };
 })();
