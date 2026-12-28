@@ -368,20 +368,16 @@ body {
   .nav-link.active .ico-svg, #bufferLogoWrap { animation: none !important; }
 }
 
-/* loading display: icon, not logo */
+/* loading display: uploaded app icon, flickering, not logo */
 #bufferLogoWrap img { display: none !important; }
 #bufferLogoWrap {
-  width: 76px; height: 76px; border-radius: 20px;
-  background: linear-gradient(135deg, #0F3D2E, #16A34A);
-  display: flex; align-items: center; justify-content: center;
+  width: 92px; height: 92px; border-radius: 22px;
+  background: url('icon-192.png') center / contain no-repeat;
   font-size: 0; color: transparent;
-  box-shadow: 0 12px 28px rgba(15,61,46,0.35), inset 0 1px 0 rgba(255,255,255,0.35);
+  filter: drop-shadow(0 12px 24px rgba(15,61,46,0.35));
   animation: iconFlicker 1.2s infinite ease-in-out !important;
 }
-#bufferLogoWrap::before {
-  content: '✓';
-  font-size: 44px; font-weight: 800; line-height: 1; color: #fff;
-}
+#bufferLogoWrap::before { content: none !important; }
 
 /* main area arrangement */
 body { background: linear-gradient(180deg, #ECFDF5 0, var(--bg-body) 220px); }
@@ -408,4 +404,5 @@ input:focus, select:focus, textarea:focus { outline: 2px solid rgba(22,163,74,.4
   background: linear-gradient(135deg, rgba(15,61,46,0.82), rgba(20,83,45,0.78)),
     url('https://images.unsplash.com/photo-1554224155-6726b3ff858f?q=80&w=1400&auto=format&fit=crop') center / cover no-repeat;
 }
+@media print { .sidebar, .topbar { background: #fff !important; box-shadow: none !important; } }
 @media print { .sidebar, .topbar { background: #fff !important; box-shadow: none !important; } }
