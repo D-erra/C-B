@@ -2723,6 +2723,7 @@ window.addEventListener('DOMContentLoaded', () => App.init());
 (function () {
   const GROQ_KEY = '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';
   const MODELS = ['gemini-3.5-flash-lite', 'gemini-3.5-flash', 'gemini-2.5-flash', 'gemini-2.5-flash-lite'];
+  let geminiDown = false;
   const FIELDS = ['date','claimNo','customer','item','reason','category','response','amountRejected','amountReclaimed','status'];
   const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
   const money = v => Number(String(v ?? 0).replace(/[^0-9.\-]/g, '')) || 0;
@@ -2733,7 +2734,7 @@ window.addEventListener('DOMContentLoaded', () => App.init());
     const typed = String(App.db.ai?.model || '').trim().replace(/^models\//, '');
     const models = [...new Set([typed, ...MODELS].filter(Boolean))];
     let lastErr = '';
-    if (key) for (const m of models) {
+    if (key && !geminiDown) for (const m of models) {
       try {
         const parts = [{ text: prompt }];
         if (image) parts.push({ inlineData: { mimeType: image.type, data: image.data } });
@@ -2746,13 +2747,15 @@ window.addEventListener('DOMContentLoaded', () => App.init());
         if (![429, 500, 503, 404].includes(r.status)) break;
       } catch (e) { lastErr = e.message; }
     }
+    geminiDown = true;
     if (!image && GROQ_KEY && !GROQ_KEY.includes('PASTE')) {
       const g = await fetch('https://api.groq.com/openai/v1/chat/completions', {
         method: 'POST', headers: { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + GROQ_KEY.trim() },
         body: JSON.stringify({ model: 'openai/gpt-oss-120b', temperature: 0, messages: [{ role: 'user', content: prompt }] })
       });
       if (g.ok) return (await g.json()).choices?.[0]?.message?.content || '';
-      lastErr = 'Groq ' + g.status;
+      lastErr = 'Groq ' + g.status + ' ' + (await g.text()).slice(0, 200);
+      console.log(lastErr);
     }
     throw new Error('All AI failed. Last: ' + lastErr);
   }
@@ -2773,7 +2776,7 @@ window.addEventListener('DOMContentLoaded', () => App.init());
       if (text.trim().length < 50) throw new Error('Scanned PDF. Screenshot the pages and upload as images.');
       return parseJSON(await ai(EXTRACT + text.slice(0, 60000))) || [];
     }
-    if (/\.(txt|csv)$/.test(name) && name.endsWith('.txt'))
+    if (name.endsWith('.txt'))
       return parseJSON(await ai(EXTRACT + (await file.text()).slice(0, 60000))) || [];
     if (name.endsWith('.docx')) {
       if (!window.JSZip) throw new Error('Word reader not loaded. Save as PDF or Excel.');
