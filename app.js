@@ -2719,3 +2719,35 @@ openAdjustmentModal(customerId) {
 };
 
 window.addEventListener('DOMContentLoaded', () => App.init());
+// AI auto-switch: Gemini models, then Groq on high demand
+(function () {
+  const GROQ_KEY = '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';
+  const MODELS = ['gemini-3.5-flash', 'gemini-3.1-flash-lite', 'gemini-2.5-flash', 'gemini-2.5-flash-lite'];
+  const origFetch = window.fetch.bind(window);
+
+  window.fetch = async (url, opts = {}) => {
+    if (typeof url !== 'string' || !url.includes('generativelanguage.googleapis.com')) return origFetch(url, opts);
+    let res = await origFetch(url, opts);
+    for (const m of MODELS) {
+      if (res.ok || ![429, 500, 503, 404].includes(res.status)) return res;
+      if (url.includes('/' + m + ':')) continue;
+      console.log('Gemini busy, switching to', m);
+      res = await origFetch(url.replace(/models\/[^:]+:/, 'models/' + m + ':'), opts);
+    }
+    if (res.ok) return res;
+    if (!GROQ_KEY.trim() || GROQ_KEY.includes('PASTE')) return res;
+    try {
+      const prompt = JSON.parse(opts.body).contents[0].parts[0].text;
+      const g = await origFetch('https://api.groq.com/openai/v1/chat/completions', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + GROQ_KEY.trim() },
+        body: JSON.stringify({ model: 'openai/gpt-oss-120b', temperature: 0, messages: [{ role: 'user', content: prompt }] })
+      });
+      if (!g.ok) return res;
+      const text = (await g.json()).choices?.[0]?.message?.content || '';
+      console.log('Gemini down, Groq answered');
+      return new Response(JSON.stringify({ candidates: [{ content: { parts: [{ text }] } }] }),
+        { status: 200, headers: { 'Content-Type': 'application/json' } });
+    } catch (e) { return res; }
+  };
+})();
