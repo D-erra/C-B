@@ -2721,7 +2721,7 @@ openAdjustmentModal(customerId) {
 window.addEventListener('DOMContentLoaded', () => App.init());
 // ===== UNIVERSAL AI ADJUDICATION MODULE =====
 (function () {
-  const GROQ_KEY = 'PASTE_NEW_GROQ_KEY_HERE';
+  const GROQ_KEY = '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';
   const MODELS = ['gemini-3.5-flash-lite', 'gemini-3.5-flash', 'gemini-2.5-flash', 'gemini-2.5-flash-lite'];
   const FIELDS = ['date','claimNo','customer','item','reason','category','response','amountRejected','amountReclaimed','status'];
   const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
