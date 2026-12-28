@@ -20,6 +20,7 @@ const SAMPLE_IDS = ['cl1', 'cl2', 'cl3', 'rc1'];
 /* column:localKey:type  (n = number, j = list) */
 const SB_TABLES = {
   branches: 'id name',
+  users: 'id name email password role branch branches:branches:j phone status last_login:lastLogin',
   customers: 'id name category contact phone email address credit_days:creditDays:n credit_limit:creditLimit:n status',
   claims: 'id claim_no:claimNo customer category branch month year:year:n amount:amount:n qty:qty:n claim_type:type diagnosis items date_submitted:date status errors:errors:j history:history:j',
   collections: 'id receipt_no:receiptNo customer branch month year:year:n amount:amount:n method reference:ref date_received:date received_by:receivedBy notes allocations:allocations:j balance_after:balanceAfter:n',
@@ -687,7 +688,7 @@ const App = {
       const email = ($('loginEmail')?.value || '').trim().toLowerCase();
       const pass = $('loginPassword')?.value || '';
       const errEl = $('loginError');
-      const u = (this.db.users || []).find(x => String(x.email || '').toLowerCase() === email && x.password === pass && x.status === 'Active');
+      try { await this.runSync({ pull: true }); } catch(e) { console.log('Pre-login sync failed', e); } const u = (this.db.users || []).find(x => String(x.email || '').toLowerCase() === email && x.password === pass && x.status === 'Active');
       if (!u) {
         if (errEl) { errEl.textContent = 'Invalid email or password.'; errEl.classList.remove('hidden'); }
         return;
