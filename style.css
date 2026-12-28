@@ -324,20 +324,30 @@ body {
 /* ===== DERRA SHARP THEME v3 ===== */
 .sidebar {
   background:
-    linear-gradient(180deg, rgba(15,61,46,0.96) 0%, rgba(15,61,46,0.94) 42%, rgba(15,61,46,0.62) 68%, rgba(15,61,46,0.28) 100%),
-    url('https://images.unsplash.com/photo-1554224155-6726b3ff858f?q=80&w=800&auto=format&fit=crop') center bottom / cover no-repeat;
+    linear-gradient(180deg, rgba(15,61,46,0.88) 0%, rgba(15,61,46,0.78) 38%, rgba(15,61,46,0.42) 68%, rgba(15,61,46,0.10) 100%),
+    url('https://images.unsplash.com/photo-1554224155-6726b3ff858f?q=80&w=1000&auto=format&fit=crop') center bottom / cover no-repeat;
   box-shadow: 4px 0 24px rgba(15,61,46,0.25);
 }
-.sidebar-footer { background: rgba(15,61,46,0.45); backdrop-filter: blur(2px); }
+.sidebar-footer { background: rgba(15,61,46,0.35); backdrop-filter: blur(2px); }
+
+/* sidebar brand: uploaded app icon */
+#sidebarLogoWrap img { display: none !important; }
+#sidebarLogoWrap {
+  width: 56px; height: 56px; flex: 0 0 56px;
+  border-radius: 15px;
+  background: url('icon-192.png') center / contain no-repeat !important;
+  font-size: 0; color: transparent;
+  filter: drop-shadow(0 6px 14px rgba(0,0,0,0.35));
+}
 
 /* menu green again, roomier arrangement */
 .sidebar-nav { padding: 14px 12px; gap: 4px; }
 .nav-link, .nav-group-btn {
   padding: 7px 10px; border-radius: 11px; font-size: 13px;
-  text-shadow: 0 1px 3px rgba(0,0,0,0.5);
+  text-shadow: 0 1px 4px rgba(0,0,0,0.65);
   transition: background .18s, transform .18s;
 }
-.nav-link:hover, .nav-group-btn:hover { background: rgba(22,163,74,0.35); color: #fff; transform: translateX(3px); }
+.nav-link:hover, .nav-group-btn:hover { background: rgba(22,163,74,0.40); color: #fff; transform: translateX(3px); }
 .nav-link.active {
   background: linear-gradient(90deg, #16A34A, #22C55E);
   color: #fff; font-weight: 700;
@@ -348,8 +358,8 @@ body {
 /* sharp icons in glass squares */
 .ico-svg {
   width: 30px; height: 30px; padding: 7px; border-radius: 9px;
-  background: rgba(255,255,255,0.12);
-  border: 1px solid rgba(255,255,255,0.16);
+  background: rgba(255,255,255,0.14);
+  border: 1px solid rgba(255,255,255,0.20);
   stroke-width: 2.3; stroke-linecap: round; stroke-linejoin: round;
   filter: drop-shadow(0 1px 2px rgba(0,0,0,0.35));
 }
@@ -404,5 +414,4 @@ input:focus, select:focus, textarea:focus { outline: 2px solid rgba(22,163,74,.4
   background: linear-gradient(135deg, rgba(15,61,46,0.82), rgba(20,83,45,0.78)),
     url('https://images.unsplash.com/photo-1554224155-6726b3ff858f?q=80&w=1400&auto=format&fit=crop') center / cover no-repeat;
 }
-@media print { .sidebar, .topbar { background: #fff !important; box-shadow: none !important; } }
 @media print { .sidebar, .topbar { background: #fff !important; box-shadow: none !important; } }
