@@ -356,7 +356,7 @@ body {
 .nav-link.active .ico-svg { background: rgba(255,255,255,0.22); border-color: rgba(255,255,255,0.4); }
 
 /* icon flickers, logo does not */
-.flicker { animation: none !important; }
+.flicker:not(#bufferLogoWrap) { animation: none !important; }
 @keyframes iconFlicker {
   0%, 100% { opacity: 1; transform: scale(1); filter: brightness(1) drop-shadow(0 0 0 rgba(167,243,208,0)); }
   30% { opacity: .55; transform: scale(.94); filter: brightness(1.5) drop-shadow(0 0 6px rgba(167,243,208,.9)); }
@@ -364,25 +364,24 @@ body {
   75% { opacity: .7; transform: scale(.97); }
 }
 .nav-link.active .ico-svg { animation: iconFlicker 1.6s infinite ease-in-out; }
-@media (prefers-reduced-motion: reduce) { .nav-link.active .ico-svg { animation: none; } }
+@media (prefers-reduced-motion: reduce) {
+  .nav-link.active .ico-svg, #bufferLogoWrap { animation: none !important; }
+}
 
 /* loading display: icon, not logo */
-.buffer-logo-wrap img { display: none !important; }
-.buffer-logo-wrap {
+#bufferLogoWrap img { display: none !important; }
+#bufferLogoWrap {
   width: 76px; height: 76px; border-radius: 20px;
   background: linear-gradient(135deg, #0F3D2E, #16A34A);
   display: flex; align-items: center; justify-content: center;
+  font-size: 0; color: transparent;
   box-shadow: 0 12px 28px rgba(15,61,46,0.35), inset 0 1px 0 rgba(255,255,255,0.35);
-  animation: iconFlicker 1.6s infinite ease-in-out;
+  animation: iconFlicker 1.2s infinite ease-in-out !important;
 }
-.buffer-logo-wrap::before {
-  content: '';
-  width: 40px; height: 40px;
-  background: #fff;
-  -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z'/%3E%3Cpath d='M14 3v5h5'/%3E%3Cpath d='m9 15 2 2 4-4'/%3E%3C/svg%3E") center / contain no-repeat;
-  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z'/%3E%3Cpath d='M14 3v5h5'/%3E%3Cpath d='m9 15 2 2 4-4'/%3E%3C/svg%3E") center / contain no-repeat;
+#bufferLogoWrap::before {
+  content: '✓';
+  font-size: 44px; font-weight: 800; line-height: 1; color: #fff;
 }
-@media (prefers-reduced-motion: reduce) { .buffer-logo-wrap { animation: none; } }
 
 /* main area arrangement */
 body { background: linear-gradient(180deg, #ECFDF5 0, var(--bg-body) 220px); }
