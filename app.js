@@ -2723,52 +2723,111 @@ openAdjustmentModal(customerId) {
 };
 
 window.addEventListener('DOMContentLoaded', () => App.init());
-// ===== ADJUDICATION: SINGLE TABLE =====
+// ===== ADJUDICATION: SINGLE TABLE (FINAL) =====
 (function () {
-  const MODELS = ['gemini-3.5-flash-lite', 'gemini-3.5-flash', 'gemini-2.5-flash', 'gemini-2.5-flash-lite'];
-  let geminiDown = false;
   const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
   const money = v => Number(String(v ?? 0).replace(/[^0-9.\-]/g, '')) || 0;
   const parseJSON = t => { try { return JSON.parse(String(t).replace(/```json|```/g, '').trim()); } catch (e) { return null; } };
+  const sleep = ms => new Promise(r => setTimeout(r, ms));
+  let modelCache = null;
+
+  async function discoverModels(key) {
+    if (modelCache) return modelCache;
+    const typed = String(App.db.ai?.model || '').trim().replace(/^models\//, '');
+    let names = [];
+    try {
+      const r = await fetch('https://generativelanguage.googleapis.com/v1beta/models?pageSize=100', { headers: { 'x-goog-api-key': key } });
+      if (r.ok) {
+        const d = await r.json();
+        names = (d.models || [])
+          .filter(m => (m.supportedGenerationMethods || []).includes('generateContent'))
+          .map(m => String(m.name).replace(/^models\//, ''))
+          .filter(n => /flash/.test(n) && !/image|tts|live|embedding|audio/.test(n));
+        const score = n => (/flash-lite/.test(n) ? 0 : 2) + (/preview|exp/.test(n) ? 5 : 0);
+        names.sort((a, b) => score(a) - score(b) || b.localeCompare(a));
+      }
+    } catch (e) { console.log('Model discovery failed', e); }
+    if (typed && names.includes(typed)) names = [typed, ...names.filter(n => n !== typed)];
+    if (!names.length) names = ['gemini-3.8-flash', 'gemini-3.5-flash-lite'];
+    modelCache = names.slice(0, 4);
+    console.log('Adjudication models:', modelCache);
+    return modelCache;
+  }
 
   async function ai(prompt, image) {
     const key = App.db.ai?.apiKey;
-    const typed = String(App.db.ai?.model || '').trim().replace(/^models\//, '');
-    const models = [...new Set([typed, ...MODELS].filter(Boolean))];
-    let lastErr = '';
-    if (key && !geminiDown) for (const m of models) {
-      try {
-        const parts = [{ text: prompt }];
-        if (image) parts.push({ inlineData: { mimeType: image.type, data: image.data } });
-        const r = await fetch('https://generativelanguage.googleapis.com/v1beta/models/' + encodeURIComponent(m) + ':generateContent', {
-          method: 'POST', headers: { 'Content-Type': 'application/json', 'x-goog-api-key': key },
-          body: JSON.stringify({ contents: [{ parts }], generationConfig: { temperature: 0, responseMimeType: 'application/json' } })
-        });
-        if (r.ok) { const d = await r.json(); return d.candidates?.[0]?.content?.parts?.map(p => p.text).join('') || ''; }
-        lastErr = m + ' ' + r.status;
-        if (![429, 500, 503, 404].includes(r.status)) break;
-      } catch (e) { lastErr = e.message; }
+    let lastErr = 'No Gemini API key in Settings';
+    if (key) {
+      const models = await discoverModels(key);
+      for (const m of models) {
+        for (let attempt = 0; attempt < 3; attempt++) {
+          try {
+            const parts = [{ text: prompt }];
+            if (image) parts.push({ inlineData: { mimeType: image.type, data: image.data } });
+            const r = await fetch('https://generativelanguage.googleapis.com/v1beta/models/' + encodeURIComponent(m) + ':generateContent', {
+              method: 'POST', headers: { 'Content-Type': 'application/json', 'x-goog-api-key': key },
+              body: JSON.stringify({ contents: [{ parts }], generationConfig: { responseMimeType: 'application/json' } })
+            });
+            if (r.ok) {
+              const d = await r.json();
+              const text = d.candidates?.[0]?.content?.parts?.map(p => p.text).join('') || '';
+              if (text) return text;
+              lastErr = m + ' empty response'; break;
+            }
+            lastErr = m + ' ' + r.status + ' ' + (await r.text()).slice(0, 150);
+            console.log('AI switch:', lastErr);
+            if ([429, 500, 503].includes(r.status) && attempt < 2) { await sleep(1500 * (attempt + 1)); continue; }
+            break;
+          } catch (e) { lastErr = m + ' ' + e.message; break; }
+        }
+      }
     }
-    geminiDown = true;
     const groqKey = App.db.ai?.groqKey;
     if (!image && groqKey) {
-      const g = await fetch('https://api.groq.com/openai/v1/chat/completions', {
-        method: 'POST', headers: { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + groqKey.trim() },
-        body: JSON.stringify({ model: 'openai/gpt-oss-120b', temperature: 0, messages: [{ role: 'user', content: prompt }] })
-      });
-      if (g.ok) return (await g.json()).choices?.[0]?.message?.content || '';
-      lastErr = 'Groq ' + g.status;
+      try {
+        const g = await fetch('https://api.groq.com/openai/v1/chat/completions', {
+          method: 'POST', headers: { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + groqKey.trim() },
+          body: JSON.stringify({ model: 'openai/gpt-oss-120b', temperature: 0, messages: [{ role: 'user', content: prompt }] })
+        });
+        if (g.ok) return (await g.json()).choices?.[0]?.message?.content || '';
+        lastErr = 'Groq ' + g.status + ' ' + (await g.text()).slice(0, 150);
+      } catch (e) { lastErr = 'Groq ' + e.message; }
     }
-    throw new Error('All AI failed. Last: ' + lastErr);
+    throw new Error('AI failed. ' + lastErr);
   }
 
-  const EXTRACT = 'Extract every adjudication/rejection/query row, whatever the layout. Return ONLY a JSON array: [{"date":"","claimNo":"","patientName":"","item":"","reason":"","amount":0}]. patientName = patient/member name, NOT insurer, NOT facility. item = drug/service/procedure rejected, NOT facility. reason = rejection reason, NOT an amount. amount = money rejected/queried. Do not invent rows, do not include totals.\n';
+  const EXTRACT = 'Extract every adjudication/rejection/query row, whatever the layout. Return ONLY a JSON array: [{"date":"","claimNo":"","patientName":"","item":"","reason":"","amount":0}]. patientName = patient/member name, NOT insurer, NOT facility. item = drug/service/procedure rejected, NOT facility. reason = rejection reason, NOT an amount. amount = money rejected/queried. If a row continues the claim above it, repeat that claimNo and patientName. Do not invent rows, do not include totals.\n';
+
+  async function extractText(text) {
+    const rows = [];
+    for (let s = 0; s < text.length; s += 40000) {
+      const part = parseJSON(await ai(EXTRACT + text.slice(s, s + 40000)));
+      if (Array.isArray(part)) rows.push(...part);
+    }
+    return rows;
+  }
+
+  function mapHeadersLocally(grid) {
+    const keys = {
+      date: /date/, claimNo: /claim|invoice|ref/, patientName: /patient|member|client|name/,
+      item: /item|drug|service|procedure|treatment|description/,
+      reason: /reason|remark|query|comment|justification/,
+      amount: /amount|rejected|queried|deduct|variance|value/
+    };
+    for (let r = 0; r < Math.min(15, grid.length); r++) {
+      const cells = (grid[r] || []).map(v => String(v || '').toLowerCase());
+      const cols = {};
+      Object.entries(keys).forEach(([f, re]) => cols[f] = cells.findIndex(c => re.test(c)));
+      if (cols.item >= 0 && cols.reason >= 0 && cols.amount >= 0) return { headerRow: r, columns: cols };
+    }
+    return null;
+  }
 
   async function readFile(file) {
     const name = file.name.toLowerCase();
     if (/\.(png|jpe?g|webp)$/.test(name) || file.type.startsWith('image/')) {
       const buf = new Uint8Array(await file.arrayBuffer()); let bin = '';
-      buf.forEach(b => bin += String.fromCharCode(b));
+      for (let i = 0; i < buf.length; i += 8192) bin += String.fromCharCode(...buf.subarray(i, i + 8192));
       return parseJSON(await ai(EXTRACT, { type: file.type || 'image/jpeg', data: btoa(bin) })) || [];
     }
     if (name.endsWith('.pdf')) {
@@ -2776,28 +2835,34 @@ window.addEventListener('DOMContentLoaded', () => App.init());
       const pdf = await pdfjsLib.getDocument({ data: await file.arrayBuffer() }).promise; let text = '';
       for (let p = 1; p <= pdf.numPages; p++) text += (await (await pdf.getPage(p)).getTextContent()).items.map(x => x.str).join(' ') + '\n';
       if (text.trim().length < 50) throw new Error('Scanned PDF. Screenshot the pages and upload as images.');
-      return parseJSON(await ai(EXTRACT + text.slice(0, 60000))) || [];
+      return extractText(text);
     }
-    if (name.endsWith('.txt'))
-      return parseJSON(await ai(EXTRACT + (await file.text()).slice(0, 60000))) || [];
+    if (name.endsWith('.txt') || name.endsWith('.csv'))
+      return extractText(await file.text());
     if (name.endsWith('.docx')) {
       if (!window.JSZip) throw new Error('Word reader not loaded. Save as PDF or Excel.');
       const zip = await JSZip.loadAsync(await file.arrayBuffer());
       const xml = await zip.file('word/document.xml').async('string');
-      return parseJSON(await ai(EXTRACT + xml.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').slice(0, 60000))) || [];
+      return extractText(xml.replace(/<\/w:tr>/g, '\n').replace(/<[^>]+>/g, ' ').replace(/[ \t]+/g, ' '));
     }
     const wb = XLSX.read(await file.arrayBuffer(), { type: 'array' }); const rows = [];
     for (const sn of wb.SheetNames) {
       const grid = XLSX.utils.sheet_to_json(wb.Sheets[sn], { header: 1, defval: '' });
       if (grid.length < 2) continue;
-      const sample = grid.slice(0, 30).map(r => r.slice(0, 20).map(v => String(v ?? '').slice(0, 60)));
-      const map = parseJSON(await ai('Top of insurer spreadsheet "' + file.name + '", sheet "' + sn + '". Find header row, map columns by MEANING. Return ONLY JSON {"headerRow":0,"columns":{"date":-1,"claimNo":-1,"patientName":-1,"item":-1,"reason":-1,"amount":-1}}. 0-based indexes, -1 absent. patientName=patient/member, NOT insurer/facility. item=drug/service, NOT facility. reason=rejection reason, NOT amount. amount=money rejected/queried.\nRows: ' + JSON.stringify(sample)));
+      let map = mapHeadersLocally(grid);
+      if (!map) {
+        const sample = grid.slice(0, 30).map(r => r.slice(0, 20).map(v => String(v ?? '').slice(0, 60)));
+        map = parseJSON(await ai('Top of insurer spreadsheet "' + file.name + '", sheet "' + sn + '". Find header row, map columns by MEANING. Return ONLY JSON {"headerRow":0,"columns":{"date":-1,"claimNo":-1,"patientName":-1,"item":-1,"reason":-1,"amount":-1}}. 0-based indexes, -1 absent. patientName=patient/member, NOT insurer/facility. item=drug/service, NOT facility. reason=rejection reason, NOT amount. amount=money rejected/queried.\nRows: ' + JSON.stringify(sample)));
+      }
       if (!map?.columns) continue;
       const c = map.columns, get = (row, i) => i >= 0 ? String(row[i] ?? '').trim() : '';
+      let last = { date: '', claimNo: '', patientName: '' };
       grid.slice(Number(map.headerRow || 0) + 1).forEach(row => {
         const a = { date: get(row, c.date).slice(0, 10), claimNo: get(row, c.claimNo),
           patientName: get(row, c.patientName), item: get(row, c.item),
           reason: get(row, c.reason), amount: money(c.amount >= 0 ? row[c.amount] : 0) };
+        if (a.claimNo) last = { date: a.date || last.date, claimNo: a.claimNo, patientName: a.patientName || last.patientName };
+        else if (a.item && a.reason) { a.claimNo = last.claimNo; a.patientName = a.patientName || last.patientName; a.date = a.date || last.date; }
         if ((a.claimNo || a.item) && a.reason && !/^(total|grand total|subtotal)$/i.test(a.item)) rows.push(a);
       });
       if (rows.length) break;
@@ -2824,12 +2889,15 @@ window.addEventListener('DOMContentLoaded', () => App.init());
         const k = [a.claimNo, a.item, a.reason, a.amount].join('|').toLowerCase();
         if (seen.has(k)) return false; seen.add(k); return true;
       });
-      App.db.adjudications = [];
+      const result = [];
       let ignored = 0;
       for (let s = 0; s < raw.length; s += 15) {
         const batch = raw.slice(s, s + 15);
-        const out = parseJSON(await ai('Strict medical claims adjudication assistant in Ghana. For each row pick ONE kind: mismatch, pricing, ignore. mismatch = item not indicated for / does not match diagnosis. pricing = price/tariff/rate rejection. ignore = everything else: exclusion, duplicate, bundled, no authorisation, missing document, ineligible, coding, quantity, late, other genuine rejection. For mismatch ONLY, diagnosis = simple befitting diagnosis for the item, diagnosis ONLY, no sentence. If unsure, confidence below 0.7 and diagnosis empty. Return ONLY JSON array [{"i":0,"kind":"mismatch","diagnosis":"Acute malaria","confidence":0.9}]\nRows: ' +
-          JSON.stringify(batch.map((a, i) => ({ i, item: a.item, reason: a.reason }))))) || [];
+        let out = [];
+        try {
+          out = parseJSON(await ai('Strict medical claims adjudication assistant in Ghana. For each row pick ONE kind: mismatch, pricing, ignore. mismatch = item not indicated for / does not match diagnosis. pricing = price/tariff/rate rejection. ignore = everything else: exclusion, duplicate, bundled, no authorisation, missing document, ineligible, coding, quantity, late, other genuine rejection. For mismatch ONLY, diagnosis = simple befitting diagnosis for the item, diagnosis ONLY, no sentence. If unsure, confidence below 0.7 and diagnosis empty. Return ONLY JSON array [{"i":0,"kind":"mismatch","diagnosis":"Acute malaria","confidence":0.9}]\nRows: ' +
+            JSON.stringify(batch.map((a, i) => ({ i, item: a.item, reason: a.reason }))))) || [];
+        } catch (e) { console.log('Classify failed, using rules only:', e.message); }
         batch.forEach((a, i) => {
           const got = out.find(x => x.i === i) || {};
           let kind = kindOf(a.reason);
@@ -2842,15 +2910,16 @@ window.addEventListener('DOMContentLoaded', () => App.init());
             response = String(got.diagnosis).trim().replace(/\.$/, '');
           }
           const claim = (App.db.claims || []).find(c => String(c.claimNo || '').trim().toLowerCase() === String(a.claimNo || '').trim().toLowerCase());
-          App.db.adjudications.push({ id: App.uid('adj'), date: a.date || App.today(),
+          result.push({ id: App.uid('adj'), date: a.date || App.today(),
             claimNo: a.claimNo || '',
             patientName: a.patientName || claim?.patientName || claim?.patient || claim?.name || '',
             item: a.item || '', reason: a.reason || '', response,
             amountReclaim: money(a.amount) });
         });
       }
+      App.db.adjudications = result;
       App.saveDB(); App.renderAdjTables();
-      App.toast('Done: ' + App.db.adjudications.length + ' to reclaim, ' + ignored + ' genuine rejections ignored.');
+      App.toast('Done: ' + result.length + ' to reclaim, ' + ignored + ' genuine rejections ignored.');
     };
     try { App.withBuffer ? await App.withBuffer('AI is reading ' + file.name + '...', run) : await run(); }
     catch (e) { App.toast(e.message, true); }
