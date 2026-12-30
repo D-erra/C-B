@@ -1195,6 +1195,8 @@ Rows: ${JSON.stringify(sample)}` }] }],
         for (const sheetName of wb.SheetNames) {
           const grid = XLSX.utils.sheet_to_json(wb.Sheets[sheetName], { header: 1, defval: '' });
           if (grid.length < 2) continue;
+                const grouped = readGrouped(grid);
+      if (grouped) { rows.push(...grouped); break; }
           const map = await this.adjAiMapColumns(grid, file.name);
           if (!map || !map.columns) continue;
           const cols = map.columns;
@@ -2894,7 +2896,39 @@ window.addEventListener('DOMContentLoaded', () => App.init());
     const d = new Date(s);
     return isNaN(d) ? s.slice(0, 10) : d.toISOString().slice(0, 10);
   }
-
+  function readGrouped(grid) {
+    let cols = null;
+    for (let r = 0; r < Math.min(15, grid.length); r++) {
+      const cells = (grid[r] || []).map(v => String(v || '').toLowerCase());
+      const item = cells.findIndex(c => /tariff name|item/.test(c));
+      const diff = cells.findIndex(c => /^diff/.test(c));
+      const reason = cells.findIndex(c => /reason|remark/.test(c));
+      if (item >= 0 && diff >= 0) { cols = { item, diff, reason, start: r + 1 }; break; }
+    }
+    if (!cols) return null;
+    const rows = [];
+    let ctx = null;
+    for (let r = cols.start; r < grid.length; r++) {
+      const row = grid[r] || [];
+      const joined = row.map(v => String(v ?? '')).join(' | ');
+      if (/claim\s*no/i.test(joined) && /attendance/i.test(joined)) {
+        const claimNo = (joined.match(/\b[A-Z]{2,}\d[\w-]{6,}\b/) || [''])[0];
+        const date = (joined.match(/\d{1,2}-[A-Za-z]{3}-\d{4}/) || [''])[0];
+        const patientName = String(row.find(v => /\(.*-.*\)/.test(String(v))) || '')
+          .replace(/\s*\(.*\)\s*$/, '').trim();
+        ctx = { claimNo, patientName, date: parseAdjDate(date) };
+        continue;
+      }
+      if (!ctx) continue;
+      const item = String(row[cols.item] ?? '').trim();
+      const amount = money(row[cols.diff]);
+      if (!item || amount <= 0) continue;
+      rows.push({ date: ctx.date, claimNo: ctx.claimNo, patientName: ctx.patientName,
+        item, reason: cols.reason >= 0 ? String(row[cols.reason] ?? '').trim() : '',
+        amount });
+    }
+    return rows.length ? rows : null;
+  }
   App.importAdjudicationFile = async function (file) {
     if (!file) return;
     const run = async () => {
