@@ -1237,10 +1237,13 @@ Rows: ${JSON.stringify(sample)}` }] }],
           const forced = this.adjCategory(a.reason, a.item, a.customer);
           const got = ai.find(x => x.i === i) || {};
           let category = forced !== 'Other' ? forced : (got.category || 'Other');
-          let fold = 'internal', response = 'Take action';
-                    if ((category === 'Pricing' || category === 'Mismatch') && got.diagnosis && Number(got.confidence || 0) >= 0.7) {
-            fold = 'external'; response = String(got.diagnosis).trim().replace(/\.$/, '');
-          } else if (category === 'Mismatch' || category === 'Pricing') category = category + ' - confirm diagnosis';
+let fold = 'internal', response = 'Take action';
+if (category === 'Pricing' || category === 'Mismatch') {
+  fold = 'external';
+  response = (got.diagnosis && Number(got.confidence || 0) >= 0.7)
+    ? String(got.diagnosis).trim().replace(/\.$/, '')
+    : 'Confirm diagnosis';
+}
           if (category === 'Duplicate') { duplicates++; return; }
           this.db.adjudications.unshift({ id: this.uid('adj'), ...a, category, fold, response,
             amountReclaimed: fold === 'external' ? a.amountRejected : 0,
@@ -1274,7 +1277,7 @@ Rows: ${JSON.stringify(sample)}` }] }],
     const extBody = document.querySelector('#adjTable tbody');
     if (!extBody) return;
     const all = this.db.adjudications || [];
-    const ext = all.filter(a => a.fold === 'external' || (!a.fold && a.response && a.response !== 'Take action'));
+    const ext = all.filter(a => /^(Pricing|Mismatch)/.test(a.category || '') || a.fold === 'external');
     const int = all.filter(a => !ext.includes(a));
     document.querySelectorAll('#adjTable thead th').forEach(th => { if (th.textContent.trim() === 'Status') th.remove(); });
     extBody.innerHTML = ext.map(a => `<tr><td>${a.date || ''}</td><td>${this.escapeHtml(a.claimNo || '')}</td><td>${this.escapeHtml(a.customer || '')}</td><td>${this.escapeHtml(a.item || '')}</td><td>${this.escapeHtml(a.reason || '')}</td><td>${this.escapeHtml(a.response || '')}</td><td class="num">${this.fmt(a.amountRejected)}</td><td class="num">${this.fmt(a.amountReclaimed)}</td></tr>`).join('');
