@@ -2809,7 +2809,7 @@ window.addEventListener('DOMContentLoaded', () => App.init());
 
   function mapHeadersLocally(grid) {
     const keys = {
-      date: /date/, claimNo: /claim|invoice|ref/, patientName: /patient|member|client|name/,
+     date: /attendance|visit|service date|date of service|treatment date/, claimNo: /claim|invoice|ref/, patientName: /patient|member|client|name/,
       item: /item|drug|service|procedure|treatment|description/,
       reason: /reason|remark|query|comment|justification/,
       amount: /amount|rejected|queried|deduct|variance|value/
@@ -2818,6 +2818,7 @@ window.addEventListener('DOMContentLoaded', () => App.init());
       const cells = (grid[r] || []).map(v => String(v || '').toLowerCase());
       const cols = {};
       Object.entries(keys).forEach(([f, re]) => cols[f] = cells.findIndex(c => re.test(c)));
+      if (cols.date < 0) cols.date = cells.findIndex(c => /date/.test(c) && !/submit|process|received|paid|adjudicat/.test(c));
       if (cols.item >= 0 && cols.reason >= 0 && cols.amount >= 0) return { headerRow: r, columns: cols };
     }
     return null;
@@ -2858,7 +2859,7 @@ window.addEventListener('DOMContentLoaded', () => App.init());
       const c = map.columns, get = (row, i) => i >= 0 ? String(row[i] ?? '').trim() : '';
       let last = { date: '', claimNo: '', patientName: '' };
       grid.slice(Number(map.headerRow || 0) + 1).forEach(row => {
-        const a = { date: get(row, c.date).slice(0, 10), claimNo: get(row, c.claimNo),
+        const a = { date: parseAdjDate(c.date >= 0 ? row[c.date] : ''), claimNo: get(row, c.claimNo),
           patientName: get(row, c.patientName), item: get(row, c.item),
           reason: get(row, c.reason), amount: money(c.amount >= 0 ? row[c.amount] : 0) };
         if (a.claimNo) last = { date: a.date || last.date, claimNo: a.claimNo, patientName: a.patientName || last.patientName };
@@ -2876,6 +2877,22 @@ window.addEventListener('DOMContentLoaded', () => App.init());
     if (/price|pricing|tariff|market rate|overcharg|higher than|rate|variance/.test(r)) return 'pricing';
     if (/mismatch|diagnosis|not.*indicat|inappropriate|does not match|unrelated|not justified/.test(r)) return 'mismatch';
     return 'unknown';
+  }
+    function parseAdjDate(v) {
+    if (v === '' || v == null) return '';
+    const n = Number(v);
+    if (!isNaN(n) && n > 20000 && n < 80000) {           // Excel serial
+      const d = new Date(Math.round((n - 25569) * 86400 * 1000));
+      return d.toISOString().slice(0, 10);
+    }
+    const s = String(v).trim();
+    const m = s.match(/^(\d{1,2})[\/\-](\d{1,2})[\/\-](\d{2,4})/);  // dd/mm/yyyy
+    if (m) {
+      const y = m[3].length === 2 ? '20' + m[3] : m[3];
+      return y + '-' + m[2].padStart(2, '0') + '-' + m[1].padStart(2, '0');
+    }
+    const d = new Date(s);
+    return isNaN(d) ? s.slice(0, 10) : d.toISOString().slice(0, 10);
   }
 
   App.importAdjudicationFile = async function (file) {
@@ -2910,7 +2927,7 @@ window.addEventListener('DOMContentLoaded', () => App.init());
             response = String(got.diagnosis).trim().replace(/\.$/, '');
           }
           const claim = (App.db.claims || []).find(c => String(c.claimNo || '').trim().toLowerCase() === String(a.claimNo || '').trim().toLowerCase());
-          result.push({ id: App.uid('adj'), date: a.date || App.today(),
+          result.push({ id: App.uid('adj'), date: parseAdjDate(a.date),
             claimNo: a.claimNo || '',
             patientName: a.patientName || claim?.patientName || claim?.patient || claim?.name || '',
             item: a.item || '', reason: a.reason || '', response,
